@@ -12,6 +12,7 @@ Montre d'alerte autonome : un bouton SOS et une détection de chute (capteur + I
 - [Fonctionnement général](#fonctionnement-général)
 - [Cas d'utilisation](#cas-dutilisation)
 - [Composants](#composants)
+- [Serveur et sécurité](#serveur-et-sécurité)
 - [Détection et envoi de l'alerte](#détection-et-envoi-de-lalerte)
 - [Séquence : chute, envoi et accusé](#séquence--chute-envoi-et-accusé)
 - [Autonomie de la batterie](#autonomie-de-la-batterie)
@@ -92,42 +93,102 @@ flowchart LR
 | Proche | Reçoit l'alerte |
 | Ambulancier | Reçoit l'alerte et suit la position |
 
+- **«include»** : l'action en comprend toujours une autre (un SOS envoie toujours une alerte).
+- **«extend»** : l'action s'ajoute seulement dans certains cas (annuler, ou envoyer après une chute).
 
 ## Composants
 
-| Fonction | Choix proposé | Raison |
-|---|---|---|
-| Calcul et BLE | ESP32-S3 | Compatible TensorFlow Lite Micro |
-| Mouvement | BMI270 (accéléromètre + gyroscope) | Faible consommation, mémoire FIFO, réveil sur événement |
-| Position | GNSS Quectel L76K | Allumé seulement en cas d'alerte |
-| Réseau | Modem 4G LTE Cat 1 bis (A7670E) + SIM | Autonome sans téléphone, SMS à valider avec l'opérateur |
-| Interface | Bouton SOS, vibreur, buzzer, petit écran | Alerter et permettre l'annulation |
-| Énergie | Li-Po 600 mAh, chargeur, jauge | Compromis entre taille et autonomie |
-
-
-### Entrées, traitement, sorties
+La montre fonctionne en 4 blocs : des **entrées** qui captent, un **cerveau** qui décide, des **sorties** qui agissent et une **batterie** qui alimente le tout.
 
 ```mermaid
 flowchart LR
-    subgraph Entrées
-        M["BMI270 : mouvement<br/>I2C"]
-        B["Boutons SOS et annuler<br/>GPIO"]
-        G["L76K : position<br/>UART"]
+    subgraph ENT["Entrées"]
+        IMU["BMI270<br/>mouvement"]
+        BTN["Boutons<br/>SOS et Annuler"]
+        GPS["L76K<br/>position GPS"]
     end
-    ESP["ESP32-S3<br/>détection et file d'attente"]
-    subgraph Sorties
-        S["Écran : état<br/>I2C"]
-        VB["Vibreur et buzzer<br/>PWM"]
-        N["A7670E 4G : envoi<br/>UART"]
+    ESP["ESP32-S3<br/>le cerveau<br/>décide et mémorise"]
+    subgraph SOR["Sorties"]
+        ECR["Écran<br/>affiche l'état"]
+        VIB["Vibreur et buzzer<br/>préviennent"]
+        MOD["Modem 4G + SIM<br/>envoie l'alerte"]
     end
-    P["Li-Po 600 mAh<br/>chargeur, régulateur, jauge"] --> ESP
-    M --> ESP
-    B --> ESP
-    G --> ESP
-    ESP --> S
-    ESP --> VB
-    ESP --> N
+    BAT["Batterie 600 mAh<br/>chargeur, régulateur, jauge"]
+    IMU -->|I2C| ESP
+    BTN -->|GPIO| ESP
+    GPS -->|UART| ESP
+    ESP -->|I2C| ECR
+    ESP -->|PWM| VIB
+    ESP <-->|UART| MOD
+    BAT -.->|énergie| ESP
+    BAT -.->|énergie| MOD
 ```
+
+Flèches pleines : informations. Pointillés : énergie. Le mot sur la flèche est le type de liaison.
+
+| Composant | Rôle | Fonctionnement | Pourquoi ce choix |
+|---|---|---|---|
+| **ESP32-S3** | Cerveau de la montre | Dort, se réveille sur un mouvement ou un bouton, garde l'alerte en mémoire flash | Fait tourner l'IA (TensorFlow Lite Micro), Bluetooth intégré |
+| **BMI270** | Détecter une chute | Accéléromètre : chute puis choc ; gyroscope : rotation du bras | Très économe, conçu pour les montres |
+| **GPS L76K** | Donner la position | Capte plusieurs systèmes de satellites ; allumé seulement pendant une alerte | Petit et précis |
+| **Modem 4G A7670E + SIM** | Envoyer l'alerte | Reçoit des ordres en texte (commandes AT) ; 2G ou SMS en secours | Montre autonome, sans téléphone |
+| **Boutons SOS et Annuler** | Demander de l'aide ou annuler | Un appui réveille l'ESP32 | Simples et sûrs |
+| **Écran** | Afficher l'état | Partage les fils I2C avec le capteur | Petit et lisible |
+| **Vibreur et buzzer** | Prévenir le patient et l'entourage | Commandés en PWM | Utiles même sans réseau |
+| **Batterie, chargeur, régulateur, jauge** | Alimenter la montre | Le régulateur donne 3,3 V ; la jauge mesure la charge | Compromis entre taille et autonomie |
+
+| Liaison | Explication simple |
+|---|---|
+| I2C | 2 fils partagés par plusieurs composants |
+| UART | 2 fils entre deux composants (envoi et réception) |
+| GPIO | 1 fil qui vaut 0 ou 1 |
+| PWM | 1 fil qui s'allume et s'éteint très vite |
+
+LoRa n'est pas retenu : il faut une passerelle proche, alors que la 4G couvre déjà les villes. Pour le prototype, des modules séparés suffisent ; une vraie montre demandera un circuit dédié.
+
+### Photos des composants réels
+
+| Composant | Photo |
+|---|---|
+| ESP32-S3 (carte de développement ESP32-S3-DevKitC-1) | <img src="docs/images/composants/esp32-s3.png" width="180"> |
+| Modem 4G A7670E (carte LilyGO) | <img src="docs/images/composants/a7670e.png" width="160"> |
+| Écran OLED | <img src="docs/images/composants/oled.png" width="160"> |
+| Batteries Li-Po (exemples de tailles) | <img src="docs/images/composants/lipo.png" width="260"> |
+
+Crédits : ESP32-S3 © Espressif ; A7670E © LilyGO ; écran OLED : bibliothèque ESP8266 SSD1306 (ThingPulse) ; Li-Po © Arduino (CC BY-SA 4.0).
+
+## Serveur et sécurité
+
+Le serveur reçoit l'alerte, la garde, confirme sa réception à la montre et prévient les personnes concernées.
+
+```mermaid
+flowchart LR
+    W["Montre"] -->|"1. alerte (MQTT chiffré)"| B["Broker MQTT<br/>Mosquitto"]
+    B -->|2. transmet| API["Programme serveur<br/>Node.js"]
+    API -->|3. enregistre| DB[("Base de données<br/>PostgreSQL")]
+    API -->|4. accusé| B
+    B -->|4. accusé| W
+    API -->|5. notification| FCM["Firebase"]
+    FCM --> APP["Applications du responsable,<br/>du proche et de l'ambulancier"]
+```
+
+| Élément | Rôle | Fonctionnement |
+|---|---|---|
+| **Broker MQTT (Mosquitto)** | Bureau de poste | Reçoit les messages des montres et les distribue |
+| **Programme serveur (Node.js)** | Cerveau du serveur | Vérifie, enregistre et renvoie l'accusé |
+| **Base de données (PostgreSQL)** | Mémoire | Garde l'historique ; l'identifiant unique évite les doublons |
+| **Firebase** | Messager | Envoie les notifications aux applications |
+
+**Liaison montre → serveur** : la montre écrit dans `ambulink/montre/<id>/alerte` et `.../position`, le serveur répond dans `.../accuse`. Sans accusé, la montre garde le message et le renvoie.
+
+**Sécurité** (les alertes et positions sont des données de santé) :
+- **Chiffrement TLS** : personne ne peut lire les messages en chemin.
+- **Identifiant et mot de passe par montre** : une fausse montre est refusée.
+- **Droits par sujet** : une montre n'écrit que dans ses propres sujets.
+- **Comptes utilisateurs** : seules les personnes autorisées voient les alertes.
+- **Respect de la loi tunisienne** sur les données personnelles, à vérifier avec AmbuLink.
+
+Ces choix sont une proposition à confirmer avec AmbuLink. La simulation utilise un broker public de test, sans chiffrement ni mot de passe.
 
 ## Détection et envoi de l'alerte
 
@@ -186,6 +247,8 @@ La veille suppose le processeur endormi entre les lectures, le GNSS coupé et le
 - Un message n'est effacé qu'après l'accusé du serveur ; l'identifiant unique élimine les doublons.
 - La sirène locale sonne et l'écran indique « Non transmise » pour que l'entourage appelle les secours.
 
+
+
 ## Simulation (Wokwi)
 
 | Montre réelle | Dans la simulation |
@@ -199,10 +262,23 @@ La veille suppose le processeur endormi entre les lectures, le GNSS coupé et le
 
 Le montage simulé comprend une carte ESP32-S3, un capteur MPU6050, un écran OLED, les boutons **SOS** et **Annuler**, un interrupteur réseau, une LED rouge avec sa résistance et un buzzer.
 
+### Composants de la simulation
+
+| Composant Wokwi | Rôle dans la simulation | Remplace | Photo |
+|---|---|---|---|
+| ESP32-S3 DevKitC-1 | Cerveau | ESP32-S3 | <img src="docs/images/simulation/esp32-s3.png" width="70"> |
+| MPU6050 | Mouvement (curseurs pour simuler une chute) | BMI270 | <img src="docs/images/simulation/mpu6050.png" width="120"> |
+| Écran OLED SSD1306 | Affiche l'état | Écran | <img src="docs/images/simulation/oled.png" width="120"> |
+| Bouton rouge | SOS | Bouton SOS | <img src="docs/images/simulation/bouton-sos.png" width="120"> |
+| Bouton noir | Annuler | Bouton Annuler | <img src="docs/images/simulation/bouton-annuler.png" width="120"> |
+| Interrupteur à glissière | Couper ou rétablir le réseau | Absence de 4G | <img src="docs/images/simulation/interrupteur.png" width="60"> |
+| LED rouge + résistance 220 Ω | Signal visuel d'alerte | Vibreur | <img src="docs/images/simulation/led.png" width="90"> |
+| Buzzer | Signal sonore | Buzzer | <img src="docs/images/simulation/buzzer.png" width="120"> |
+
 ### Essais à réaliser
 
 1. Appuyer sur **SOS**.
-2. Simuler une chute.
+2. Simuler une chute : mettre les trois accélérations à 0 g, puis une à 3 g.
 3. Couper le réseau, déclencher une alerte, puis rétablir le réseau.
 
 ## Démonstration vidéo
@@ -270,3 +346,4 @@ classDiagram
     FileHorsLigne "1" o-- "0..*" Alerte : contient
     Communication --> FileHorsLigne : lit et acquitte
 ```
+
