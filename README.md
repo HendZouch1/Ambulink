@@ -8,7 +8,7 @@ Montre d'alerte autonome : un bouton SOS et une détection de chute (capteur + I
 
 ## Sommaire
 
-- [Chaîne d'alerte](#chaîne-dalerte)
+- [Schéma général](#schéma-général)
 - [Fonctionnement général](#fonctionnement-général)
 - [Cas d'utilisation](#cas-dutilisation)
 - [Composants](#composants)
@@ -20,43 +20,78 @@ Montre d'alerte autonome : un bouton SOS et une détection de chute (capteur + I
 - [Démonstration vidéo](#démonstration-vidéo)
 - [Diagramme de classes](#diagramme-de-classes)
 
-## Chaîne d'alerte
+## Schéma général
+
+**Schéma général** : ce qui entre dans la montre, ce qu'elle fait, et à qui elle envoie.
 
 ```mermaid
 flowchart LR
-    SOS["Bouton SOS"] --> F["File en mémoire flash"]
-    IA["Capteur + IA : chute<br/>annulable 15 s"] --> F
-    F --> NET["4G / MQTT<br/>secours : SMS, BLE"]
-    NET --> SRV["Serveur et applications"]
-    SRV -. "accusé de réception" .-> F
+    SOS["Bouton SOS"] --> M
+    CAP["Capteur de mouvement"] --> M
+    GPS["Position GPS"] --> M
+    M["Montre<br/>décide et mémorise"] --> L["Écran, vibreur, buzzer"]
+    M -- "4G (secours : SMS, BLE)" --> S["Serveur"]
+    S -- "accusé de réception" --> M
+    S --> R["Responsable"]
+    S --> P["Proche"]
+    S --> A["Ambulancier"]
 ```
 
 ## Fonctionnement général
 
 ```mermaid
 flowchart TD
-    V["Veille : lecture du capteur"] --> C["Chute détectée"]
-    C --> A{"Annulation dans les 15 s ?"}
-    A -- oui --> V
-    A -- non --> E["Alerte enregistrée"]
-    V -- "bouton SOS" --> E
-    E --> R{"Réseau et accusé reçu ?"}
-    R -- oui --> OK["Alerte reçue"]
-    R -- non --> W["Garder et réessayer"]
-    W --> R
+    V(["Veille"]) --> Q{"Que se passe-t-il ?"}
+    Q -- "bouton SOS" --> E["Alerte : son et lumière"]
+    Q -- "chute" --> C{"Annulée dans les 15 s ?"}
+    C -- oui --> F(["Retour en veille"])
+    C -- non --> E
+    E --> G["Enregistrer le message"]
+    G --> N{"Réseau disponible ?"}
+    N -- non --> W["Garder et attendre"]
+    W --> N
+    N -- oui --> S["Envoyer"]
+    S --> K{"Accusé reçu ?"}
+    K -- non --> W
+    K -- oui --> OK(["Alerte reçue"])
 ```
 
 ## Cas d'utilisation
 
-Système AmbuLink (montre) :
+```mermaid
+flowchart LR
+    PA["👤 Patient"]
+    subgraph SYS["Système de la montre d'alerte"]
+        U1(["Déclencher un SOS"])
+        U2(["Détecter une chute"])
+        U3(["Annuler une fausse chute"])
+        U4(["Envoyer l'alerte"])
+        U5(["Être informé de l'alerte"])
+        U6(["Suivre la position"])
+    end
+    RE["👤 Responsable"]
+    PR["👤 Proche"]
+    AM["👤 Ambulancier"]
+    PA --- U1
+    PA --- U2
+    PA --- U3
+    U1 -. "«include»" .-> U4
+    U3 -. "«extend»" .-> U2
+    U4 -. "«extend» : sans annulation" .-> U2
+    U5 --- RE
+    U5 --- PR
+    U5 --- AM
+    U6 --- RE
+    U6 --- AM
+```
 
-| Cas d'utilisation | Acteurs |
+| Acteur | Ce qu'il fait |
 |---|---|
-| Déclencher un SOS | Patient, Responsable |
-| Annuler une fausse chute | Patient |
-| Être surveillé (chute) | Patient |
-| Suivre la position | Responsable, Ambulancier |
-| Être informé de l'alerte | Proche, Ambulancier |
+| Patient | Porte la montre, déclenche un SOS ou annule une fausse chute |
+| Responsable | Reçoit l'alerte et suit la position |
+| Proche | Reçoit l'alerte |
+| Ambulancier | Reçoit l'alerte et suit la position |
+
 
 ## Composants
 
@@ -69,7 +104,6 @@ Système AmbuLink (montre) :
 | Interface | Bouton SOS, vibreur, buzzer, petit écran | Alerter et permettre l'annulation |
 | Énergie | Li-Po 600 mAh, chargeur, jauge | Compromis entre taille et autonomie |
 
-Pour le prototype, des modules séparés suffisent ; le format réellement porté au poignet demandera un circuit dédié.
 
 ### Entrées, traitement, sorties
 
@@ -107,26 +141,32 @@ flowchart LR
 
 ## Séquence : chute, envoi et accusé
 
+Ce diagramme se lit de haut en bas.
+
 ```mermaid
 sequenceDiagram
-    participant P as Patient
+    autonumber
+    actor P as Patient
     participant M as Montre
-    participant S as Serveur MQTT
-    participant R as Responsable
-    P->>M: chute détectée
-    M->>P: vibre, 15 s
-    M->>M: sauvegarde en flash
-    Note over P,M: Sans annulation
-    M->>S: alerte (QoS 1)
-    S->>R: alerte + proche
-    S-->>M: accusé serveur
-    M-->>P: Alerte reçue
-    loop Pendant l'alerte
-        M->>S: position / 10 s
+    participant S as Serveur
+    actor R as Responsable
+    M->>M: détecte une chute
+    M->>P: vibre et sonne (15 s)
+    alt Le patient annule
+        P->>M: appui sur Annuler
+        M->>M: retour en veille
+    else Pas d'annulation
+        M->>M: enregistre l'alerte
+        loop Tant que l'accusé n'est pas reçu
+            M->>S: envoie l'alerte
+        end
+        S-->>M: accusé de réception
+        S->>R: informe
+        M-->>P: affiche « Alerte reçue »
     end
 ```
 
-Sans accusé : le message reste en flash et est renvoyé.
+Après l'alerte, la montre envoie la position toutes les 10 s.
 
 ## Autonomie de la batterie
 
@@ -146,8 +186,6 @@ La veille suppose le processeur endormi entre les lectures, le GNSS coupé et le
 - Un message n'est effacé qu'après l'accusé du serveur ; l'identifiant unique élimine les doublons.
 - La sirène locale sonne et l'écran indique « Non transmise » pour que l'entourage appelle les secours.
 
-> **Limite à annoncer** : le stockage évite la perte de données, mais ne garantit pas une alerte à temps sans aucune liaison. LoRa n'aiderait qu'avec une passerelle à portée ; il n'est pas retenu sur cette première version.
-
 ## Simulation (Wokwi)
 
 | Montre réelle | Dans la simulation |
@@ -164,7 +202,7 @@ Le montage simulé comprend une carte ESP32-S3, un capteur MPU6050, un écran OL
 ### Essais à réaliser
 
 1. Appuyer sur **SOS**.
-2. Simuler une chute : mettre les trois accélérations à 0 g, puis une à 3 g.
+2. Simuler une chute.
 3. Couper le réseau, déclencher une alerte, puis rétablir le réseau.
 
 ## Démonstration vidéo
@@ -192,46 +230,43 @@ Déroulement :
 
 ## Diagramme de classes
 
-Classes du logiciel embarqué :
+Chaque boîte est une partie du programme prévu, avec ses données (-) et ses actions (+).
 
 ```mermaid
 classDiagram
-    class DetecteurChute {
-        -float seuilImpact
-        -TFLite modele
-        +analyser() bool
-    }
+    direction TB
     class GestionnaireAlerte {
-        -delaiAnnulation = 15 s
+        -int delaiAnnulation
         +declencher(type)
         +annuler()
     }
-    class Localisation {
-        -dernierePosition
-        +lirePosition()
+    class DetecteurChute {
+        -float seuilImpact
+        +analyser() bool
     }
-    class Alerte {
-        -id
-        -type
-        -horodatage
-        -position
-        -batterie
-        +serialiser()
+    class Localisation {
+        -String dernierePosition
+        +lirePosition() String
     }
     class FileHorsLigne {
-        -messages en flash
-        +ajouter()
+        +ajouter(alerte)
         +acquitter(id)
     }
+    class Alerte {
+        -String id
+        -String type
+        -String horodatage
+        -String position
+        -int batterie
+        +serialiser() String
+    }
     class Communication {
-        -canal : MQTT, SMS, BLE
+        -String canal
         +envoyer(alerte) bool
     }
-    DetecteurChute "1..1" -- GestionnaireAlerte
-    GestionnaireAlerte -- Localisation
-    GestionnaireAlerte -- FileHorsLigne : enregistre dans
-    Alerte "0..*" -- FileHorsLigne
-    FileHorsLigne -- Communication
+    GestionnaireAlerte --> DetecteurChute : consulte
+    GestionnaireAlerte --> Localisation : demande la position
+    GestionnaireAlerte --> FileHorsLigne : enregistre dans
+    FileHorsLigne "1" o-- "0..*" Alerte : contient
+    Communication --> FileHorsLigne : lit et acquitte
 ```
-
-`GestionnaireAlerte` utilise le détecteur et la localisation ; `Communication` vide la file.
