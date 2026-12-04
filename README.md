@@ -93,8 +93,6 @@ flowchart LR
 | Proche | Reçoit l'alerte |
 | Ambulancier | Reçoit l'alerte et suit la position |
 
-- **«include»** : l'action en comprend toujours une autre (un SOS envoie toujours une alerte).
-- **«extend»** : l'action s'ajoute seulement dans certains cas (annuler, ou envoyer après une chute).
 
 ## Composants
 
@@ -155,7 +153,6 @@ LoRa n'est pas retenu : il faut une passerelle proche, alors que la 4G couvre d�
 | Écran OLED | <img src="docs/images/composants/oled.png" width="160"> |
 | Batteries Li-Po (exemples de tailles) | <img src="docs/images/composants/lipo.png" width="260"> |
 
-Crédits : ESP32-S3 © Espressif ; A7670E © LilyGO ; écran OLED : bibliothèque ESP8266 SSD1306 (ThingPulse) ; Li-Po © Arduino (CC BY-SA 4.0).
 
 ## Serveur et sécurité
 
@@ -188,7 +185,6 @@ flowchart LR
 - **Comptes utilisateurs** : seules les personnes autorisées voient les alertes.
 - **Respect de la loi tunisienne** sur les données personnelles, à vérifier avec AmbuLink.
 
-Ces choix sont une proposition à confirmer avec AmbuLink. La simulation utilise un broker public de test, sans chiffrement ni mot de passe.
 
 ## Détection et envoi de l'alerte
 
