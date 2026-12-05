@@ -6,6 +6,8 @@ Montre d'alerte autonome : un bouton SOS et une détection de chute (capteur + I
 
 ▶️ Vidéo complète (46 s, avec le son) : [Ambulink.mp4](Ambulink.mp4)
 
+🧭 Page interactive, 9 scénarios pas à pas : [Parcours d'une alerte](https://claude.ai/artifact/HE9s1w1oGUkNEjUAi5rLdx)
+
 ## Sommaire
 
 - [Schéma général](#schéma-général)
@@ -13,6 +15,7 @@ Montre d'alerte autonome : un bouton SOS et une détection de chute (capteur + I
 - [Cas d'utilisation](#cas-dutilisation)
 - [Composants](#composants)
 - [Serveur et sécurité](#serveur-et-sécurité)
+- [Parcours interactif d'une alerte](#parcours-interactif-dune-alerte)
 - [Détection et envoi de l'alerte](#détection-et-envoi-de-lalerte)
 - [Séquence : chute, envoi et accusé](#séquence--chute-envoi-et-accusé)
 - [Autonomie de la batterie](#autonomie-de-la-batterie)
@@ -185,6 +188,27 @@ flowchart LR
 - **Comptes utilisateurs** : seules les personnes autorisées voient les alertes.
 - **Respect de la loi tunisienne** sur les données personnelles, à vérifier avec AmbuLink.
 
+## Parcours interactif d'une alerte
+
+Cette page relie les deux parties précédentes : la **montre** et ses composants, puis le **serveur** (broker MQTT, programme Node.js, PostgreSQL, Firebase, applications). On avance étape par étape et on voit le message circuler.
+
+[![Aperçu de la page Parcours d'une alerte](docs/images/parcours.png)](https://claude.ai/artifact/HE9s1w1oGUkNEjUAi5rLdx)
+
+▶️ **Ouvrir la page** : [https://claude.ai/artifact/HE9s1w1oGUkNEjUAi5rLdx](https://claude.ai/artifact/HE9s1w1oGUkNEjUAi5rLdx) (copie locale : [docs/parcours/index.html](docs/parcours/index.html), à télécharger et ouvrir dans un navigateur)
+
+| Groupe | Scénario | Ce qu'il montre |
+|---|---|---|
+| Cas normaux | 1. Chute détectée, réseau disponible | Le chemin complet, de la chute jusqu'aux applications |
+| | 2. Fausse alerte annulée | Annuler dans les 15 s : rien n'est envoyé |
+| | 3. Bouton SOS | Envoi immédiat, sans délai d'annulation |
+| Sans réseau | 4. Réseau coupé puis rétabli | Le message attend en flash, puis part |
+| | 5. Pas de 4G : SMS de secours | Plan B par SMS, doublon ignoré ensuite |
+| Pannes | 6. Accusé de réception perdu | Renvoi avec le même identifiant |
+| | 7. Batterie faible | Avertissement à 20 % au patient et au proche |
+| | 8. Redémarrage pendant une alerte | La flash garde le message |
+| Après l'alerte | 9. Prise en charge et fin | « Secours en route », puis retour en veille |
+
+Les scénarios 5, 7 et 9 sont des **propositions** à confirmer avec AmbuLink. Le relais BLE par le téléphone n'y est pas montré. Les photos sont celles des composants réels ; la montre est dessinée.
 
 ## Détection et envoi de l'alerte
 

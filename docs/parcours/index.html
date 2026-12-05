@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parcours d'une alerte</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* layout: top bar; scenario list | lesson (metrics, diagram, timeline) | step panel */
+:root{--bg:#f2ede2;--surface:#fbf8f1;--ink:#151515;--muted:#5f5a52;--line:#d8d0c0;--soft:#e9e2d3;
+--acc:#cfe6a0;--y:#f5c96b;--b:#a9c9ef;--p:#c3b2ee;--o:#f2a66b;--g:#93cf95;--r:#e0563b;--gr:#cfc9bd;
+--alert:#f08a4b;--ok:#52b56a;--pos:#4f8fe0;--f:'Space Mono',ui-monospace,Menlo,monospace;color-scheme:light}
+:root[data-theme="dark"]{--bg:#171613;--surface:#22201c;--ink:#efe9dc;--muted:#a59e90;--line:#3d3931;--soft:#2c2924;
+--acc:#4d6a2a;--y:#8a6a24;--b:#2f5683;--p:#55468a;--o:#8c4d26;--g:#2f6a3b;--r:#ff7357;--gr:#4a463e;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171613;--surface:#22201c;--ink:#efe9dc;--muted:#a59e90;--line:#3d3931;--soft:#2c2924;
+--acc:#4d6a2a;--y:#8a6a24;--b:#2f5683;--p:#55468a;--o:#8c4d26;--g:#2f6a3b;--r:#ff7357;--gr:#4a463e;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 13.5px/1.6 var(--f)}
+h1,h2,h3,p{margin:0}h1,h2{text-wrap:balance}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--pos);outline-offset:2px}
+.bx{background:var(--surface);border:1.5px solid var(--ink);border-radius:12px}
+.pop{box-shadow:3px 3px 0 var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{display:flex;align-items:center;gap:16px;padding:12px 24px;border-bottom:1.5px solid var(--line);background:var(--surface)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px}
+.brand i{font-style:normal;background:var(--acc);padding:0 6px;border-radius:4px}
+.bar .sp{flex:1}
+.ico{border:1.5px solid var(--line);background:var(--surface);border-radius:10px;padding:6px 12px;font-size:12.5px}
+.crumb{font-size:12.5px;color:var(--muted)}
+</style>
+<header class="bar">
+  <div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="7" y="1" width="12" height="6" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="7" y="19" width="12" height="6" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="6" width="20" height="14" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 9v8M9 13h8" stroke="var(--r)" stroke-width="2.4"/></svg>AmbuLink <i>Alerte</i></div>
+  <span class="sp"></span>
+  <span class="crumb" id="vu">0 / 9 scénarios vus</span>
+  <button type="button" class="ico" id="theme" aria-label="Changer le thème">Thème</button>
+</header>
+
+<style>
+.shell{display:grid;grid-template-columns:260px minmax(0,1fr) 330px;gap:16px;padding:16px;align-items:start;max-width:1720px;margin:0 auto}
+.course{padding:14px 10px}
+.course h2{font-size:14px;display:flex;justify-content:space-between;padding:0 8px 8px}
+.course h2 span{font-weight:400;color:var(--muted);font-size:12px}
+.grp{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:12px 8px 4px}
+.sc{display:flex;gap:8px;align-items:flex-start;width:100%;text-align:left;background:none;border:1.5px solid transparent;border-radius:9px;padding:6px 8px;font-size:13px;line-height:1.35}
+.sc .n{color:var(--muted);min-width:22px}
+.sc .ck{margin-left:auto;color:var(--ok);font-weight:700;visibility:hidden}
+.sc.seen .ck{visibility:visible}
+.sc:hover{background:var(--soft)}
+.sc[aria-current="true"]{background:var(--acc);border-color:var(--ink);box-shadow:2px 2px 0 var(--ink)}
+@media (max-width:1180px){.shell{grid-template-columns:minmax(0,1fr)}.course{order:3}}
+</style>
+<div class="shell">
+<nav class="course bx" aria-label="Scénarios">
+  <h2>Scénarios <span id="nsc"></span></h2>
+  <div id="list"></div>
+</nav>
+
+<style>
+.lesson{display:flex;flex-direction:column;gap:14px;min-width:0}
+.lhead{padding:18px 22px}
+.bc{font-size:12.5px;color:var(--muted)}
+.lhead .row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-start;justify-content:space-between;margin-top:6px}
+.lhead h1{font-size:clamp(24px,3vw,34px);line-height:1.15}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1.5px solid var(--ink);border-radius:999px;padding:2px 12px;font-size:12px;font-weight:700;box-shadow:2px 2px 0 var(--ink)}
+.chip.y{background:var(--y)}.chip.g{background:var(--acc)}.chip.p{background:var(--p)}
+.lede{color:var(--muted);margin-top:6px;max-width:80ch}
+.stagec{padding:14px;background:var(--soft)}
+.mets{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.met{background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:6px 12px;min-width:118px}
+.met small{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.met b{font-size:14px}
+.met.hot{border-color:var(--ink);border-left:5px solid var(--alert)}
+.mets .sp{flex:1}
+.ctl{display:flex;gap:8px;align-items:center}
+.btn{border:1.5px solid var(--ink);background:var(--surface);border-radius:10px;padding:7px 14px;font-weight:700;box-shadow:2px 2px 0 var(--ink)}
+.btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
+.btn.main{background:var(--acc)}
+.btn:disabled{opacity:.4;cursor:default;box-shadow:none}
+.dia{margin-top:12px;overflow-x:auto}
+.dia svg{display:block;min-width:820px;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;border:1.5px solid var(--ink);vertical-align:-1px;margin-right:5px}
+.msg{margin-top:10px;background:var(--surface);border:1.5px dashed var(--line);border-radius:10px;padding:9px 12px;font-size:12.5px;overflow-wrap:anywhere}
+.msg b{color:var(--pos)}.msg.empty{color:var(--muted)}
+.msg small{color:var(--muted)}
+</style>
+<main class="lesson">
+  <section class="lhead bx">
+    <p class="bc" id="bc"></p>
+    <div class="row"><h1 id="sct"></h1><div class="chips" id="chips"></div></div>
+    <p class="lede" id="lede"></p>
+  </section>
+
+  <section class="stagec bx">
+    <div class="mets">
+      <div class="met" id="m-montre"><small>Montre</small><b></b></div>
+      <div class="met" id="m-reseau"><small>Réseau</small><b></b></div>
+      <div class="met" id="m-flash"><small>File en flash</small><b></b></div>
+      <div class="met" id="m-serveur"><small>Serveur</small><b></b></div>
+      <div class="met" id="m-delai"><small>Délai prévu</small><b></b></div>
+      <span class="sp"></span>
+      <div class="ctl"><button type="button" class="btn" id="replay">Rejouer</button><button type="button" class="btn" id="play">Lecture</button></div>
+    </div>
+
+<style>
+.dia .node{filter:drop-shadow(3px 3px 0 var(--ink));transition:filter .25s}
+.dia .node.on{filter:drop-shadow(6px 6px 0 var(--ink))}
+.dia .node .box{stroke:var(--ink);stroke-width:2;transition:stroke-width .2s}
+.dia .node.on .box{stroke-width:3.5}
+.dia .cy{fill:#f5c96b}.dia .cb{fill:#a9c9ef}.dia .cp{fill:#c3b2ee}.dia .co{fill:#f2a66b}.dia .cg{fill:#93cf95}.dia .cs{fill:var(--surface)}.dia .cgr{fill:#d6d0c4}
+.dia .t{fill:#151515;font:700 15px var(--f)}
+.dia .ts{fill:#151515;font:400 11.5px var(--f)}
+.dia .tc{fill:var(--ink);font:700 12px var(--f)}
+.dia .tcs{fill:var(--muted);font:400 10.5px var(--f)}
+.dia .tw{fill:var(--muted);font:400 11px var(--f)}
+.dia .edge{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:6 5;opacity:.55;transition:stroke .2s,opacity .2s}
+.dia .edge.alert{stroke:var(--alert);stroke-dasharray:none;stroke-width:3;opacity:1}
+.dia .edge.ok{stroke:var(--ok);stroke-dasharray:none;stroke-width:3;opacity:1}
+.dia .edge.pos{stroke:var(--pos);stroke-dasharray:none;stroke-width:3;opacity:1}
+.dia .mk{fill:var(--muted)}.dia .mk-alert{fill:var(--alert)}.dia .mk-ok{fill:var(--ok)}.dia .mk-pos{fill:var(--pos)}
+.dia .pill rect{fill:var(--surface);stroke:var(--ink);stroke-width:1.5}
+.dia .pill text{fill:var(--ink);font:700 11px var(--f)}
+.dia .pk{opacity:0;stroke:var(--ink);stroke-width:2}
+.dia .pk.alert{fill:var(--alert)}.dia .pk.ok{fill:var(--ok)}.dia .pk.pos{fill:var(--pos)}
+.dia #cut{opacity:0;transition:opacity .2s}.dia #cut.show{opacity:1}
+.dia #cut line{stroke:var(--r);stroke-width:4;stroke-linecap:round}
+.dia .slot{fill:var(--surface);stroke:var(--muted);stroke-dasharray:3 3}
+.dia .slot.full{fill:var(--alert);stroke:var(--ink);stroke-dasharray:none;stroke-width:2}
+.dia .strap{fill:#7e848d;stroke:var(--ink);stroke-width:2}
+.dia .wbody{fill:#2b2f36;stroke:var(--ink);stroke-width:2.5}
+.dia .node.on .wbody{stroke-width:4}
+.dia .scr{fill:#0a0e11}
+.dia .scrt{fill:#dff2ff;font:700 12.5px var(--f)}
+.dia .wbtn{stroke:var(--ink);stroke-width:1.5}
+.dia .wbtn.sos{fill:var(--r)}.dia .wbtn.ann{fill:#9aa1aa}
+.dia .wbtn.press{fill:var(--y)}
+</style>
+    <div class="dia">
+    <svg id="svg" viewBox="0 0 1000 520" role="img" aria-label="La montre et ses composants reliés au broker MQTT, au serveur, à la base de données, à Firebase et aux applications">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="mk" d="M0 0L10 5L0 10z"/></marker>
+        <marker id="ah-alert" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="mk-alert" d="M0 0L10 5L0 10z"/></marker>
+        <marker id="ah-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="mk-ok" d="M0 0L10 5L0 10z"/></marker>
+        <marker id="ah-pos" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="mk-pos" d="M0 0L10 5L0 10z"/></marker>
+      </defs>
+
+      <g data-claude-anchor="liens">
+        <path id="e1" class="edge" d="M375 330H440" marker-end="url(#ah)"/>
+        <path id="r1" class="edge" d="M440 362H375" marker-end="url(#ah)"/>
+        <path id="e2" class="edge" d="M570 330H640" marker-end="url(#ah)"/>
+        <path id="r2" class="edge" d="M640 362H570" marker-end="url(#ah)"/>
+        <path id="edb" class="edge" d="M705 290V85H840" marker-end="url(#ah)"/>
+        <path id="efcm" class="edge" d="M770 345H840" marker-end="url(#ah)"/>
+        <path id="eapp" class="edge" d="M910 400V425" marker-end="url(#ah)"/>
+        <path id="eapp2" class="edge" d="M840 478H738V400" marker-end="url(#ah)"/>
+        <path id="esms" class="edge" d="M295 386V460H440" marker-end="url(#ah)"/>
+        <path id="esms2" class="edge" d="M570 460H672V400" marker-end="url(#ah)"/>
+        <path id="ewatch" class="edge" d="M130 62H215" marker-end="url(#ah)"/>
+      </g>
+
+      <!-- la montre -->
+      <g class="node" data-n="watch">
+        <rect class="strap" x="60" y="34" width="70" height="92" rx="10"/>
+        <rect class="strap" x="60" y="264" width="70" height="92" rx="10"/>
+        <rect id="bSOS" class="wbtn sos" x="158" y="150" width="11" height="34" rx="3"/>
+        <rect id="bANN" class="wbtn ann" x="158" y="212" width="11" height="34" rx="3"/>
+        <rect class="wbody" x="28" y="118" width="134" height="152" rx="30"/>
+        <rect class="scr" x="44" y="136" width="102" height="116" rx="14"/>
+        <text id="w1" class="scrt" x="95" y="184" text-anchor="middle">Veille</text>
+        <text id="w2" class="scrt" x="95" y="206" text-anchor="middle">OK</text>
+      </g>
+      <text class="tw" x="174" y="160">SOS</text>
+      <text class="tw" x="174" y="222">ANN</text>
+      <text class="tw" x="28" y="380">File en flash</text>
+      <rect id="fs0" class="slot" x="28" y="388" width="40" height="22" rx="5"/>
+      <rect class="slot" x="75" y="388" width="40" height="22" rx="5"/>
+      <rect class="slot" x="122" y="388" width="40" height="22" rx="5"/>
+      <text class="tw" x="28" y="440">Aussi dans la montre :</text>
+      <text class="tw" x="28" y="458">capteur BMI270, GPS L76K,</text>
+      <text class="tw" x="28" y="476">vibreur, buzzer, boutons</text>
+
+      <!-- photos réelles des composants -->
+      <g class="node" data-n="esp"><rect class="box cs" x="215" y="20" width="160" height="84" rx="10"/>
+        <image href="data:image/jpeg;base64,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" x="222" y="30" width="54" height="64" preserveAspectRatio="xMidYMid meet"/>
+        <text class="tc" x="284" y="56">ESP32-S3</text><text class="tcs" x="284" y="74">cerveau</text></g>
+      <g class="node" data-n="oled"><rect class="box cs" x="215" y="114" width="160" height="84" rx="10"/>
+        <image href="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCACAAH8DASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDaZ9C+F/gW38YX+kxavq+puGtY7hcpEGY7Rj1PJzWjo2p2fxFjh0LxV4c0/SdZvY52tJLSPY0EkbEFG9eBn0qlb6ZpvxY8B6d4audQSz1TSXDW5JA80DO1hn7wwcEdQea2dN0RvB98nibxfqdrJd2sUy20cIw8jSElmx3PJAwMc5Jr2Kkpe1m6rfOtt7+Vuljiw6o+wXLbltr+p5fPD/ZdxcWV0qFo2aCTA+VWB6k+nFdF4h0bw/omm2yWF+0t9AQWZlKxN3L5/H06YrGhil8T+IBCEUTX1xjBP3SzdfoM12snwiv7rSd0+sxSacgeQvJC+8KADg55wRn8q78153Gmufll1PIyyS5qjUbrocv4T0rRPFcmpajrGrQb4iDsgQuzer4HO0AcVhasmnQ6mthpWqR3FnKcpLIpj2txncp5H+Fb2j/CG8t767u7HUksGs55LaSRWb5SMHpjnKkkf7prJ8U/DxNOszqF1qgu5p9rqV3BnjbdtfkAAHaeOtci+sPEJxqLtbodUnSVBpwfr1Op8ceBvDXg7TrWGLUTdXssay5Awjnudw4A64rM+HXhjRfGcWq3V1qKwJZqZDbIeeF5bn+H/CrUnwu1+98PwwTa/DPYiJTGsmS6yFAywk4z909elcr4M8Eaje6lM2i6iLCaNAHErEq27ACcA5yWHXj1rlisSqc37T/gHTz0nOK5P+CVtfs9Nstbt7DTtWhube5dQlyMqgyecg8jGf0rpfE/hHSNBt5Fg1sXF7Egby2RmD5HZug4rk7vwPd6lren2E12gvdSWNoyTlF3nAHA4wR0xxXVX3wv18x2un6hr9mYRcCyUhm3BtoIDfLkdcYPIz0qpyxKjCPtNe/cEqV5y5CTwF4BtPFejXuuT6jHbWtudjKTyOMlz6Af0qvYxRxa2nhLS9Wt7mK+lVI7lowVUPgOdx5OMdPWq/hLwVr1wuoHw5qiBVIheF2O254YjaCMZwpPOKydV8HXWn6rDH9q8+7uHGJrSTgsWxgcDaQ3Fb8uKnXl7ytbY5/aUIUVo99zqfG3gvQ/C/nmLXklmtlVREzfNK3A6duvf061zGk6RL4o1a1sbHy42mcqCGO2NMZY/QAGtLxH4C1VdKub7Ub61vYrWRYmuIpt0jnOME9eDxzjoetZfgOSDwj4ptL+a5mNoQ8M4xjYrAjP4cZrTByxUKE5t8z6eRGJlQlWhH4e/maGq6z4G8OarNocOialrUsA23VwpOEHcnBxx+Q9azPHHh6DTrG31TS2e706+UNEjncyegz9AfpitfUfh74vs/FGoXHhtLO5sdZgMX2h3B8uJ2DHI/ix6jOR2qX4pSW+keGdO8MxvHNeQEPMY0C7Tkk5A6ZLE49BXBhMZUVSLhJyb3T/AD8j069Cnyaq1tir8QL6x8GeKLvRY9OgaK3SJkkaZiw3IGP86wD8SNP/AItIglOMEtNJk/rS/HyQf8LN1PBAHlW/T/riledOSpwwIPBwan65VvrJsj6pSa+FHo9v8U7S0uUuIdGhjkQYRkuJAVPqD2Nax+P2o71kVZ0k27GIu3+YdsgrivH8gnrSYHrRPFVJu8tQhhacFaOh6nbfGA2u5o4LgO84uXYXbZaQZwxyvXkj8adqXxhbWLX7JfxXM8W8ybXuc/Mc8/c6DJwOgzXlYx60v40fWp35uolhKaVj1o/G688oQie+WIQ+QEE6YCYx/wA8+uOM9apaZ8UrfRTI2nJd2rvGYy6TIW2kg45Q9wCD1FeZY96TBpfWZ2a7lfVoXTPSk+JNktzZXWL77TYqq28vmR5jAzjH7vnGe9aT/GjzYUSV72RkmScOWi3F1GFJIQE46815Fg5oxUuvJ7lqhFbHq2lfFyDRTLFpqXVnDMAZDEyb3YZ5yQcHDEZGOKbqXxM0vWL2K+uRqAuY9uHRol24ORgBQBzz9a8sCFjxWifDmrJG8jabeqkah3YwthFPQk44BraniKt+aO5z1aNHabPUNS+L9pqtnPZ3M175M5XeI4oUJAwduQBxkZ+tYX/CU+GG6rqYHJ48uuKk0DU4pooJLG6SWfBiRomDSA9Noxz+FK3h3VVCE6ddgSOY0/ct87Dqo45PtWkMVXpq0dDGdHDTd5O53tp480uygMFtqWt28R6pHIoH4ANxVnT9E0zx1bXsVpdXsTQIJ3nlWPPLquPvc53da8rurWazmaG4ieKVDhkdSpB9CDXc/DK6a2stfcEjFomecf8ALeKueWLqJSto2dMcPT91rUl/aDu5pfiVqMJf93HHBtUdswp19T71xeo2l5qWvNb20UtxcyiMLGi5ZjsXgAV2Hx4Xd8TdTznIit8/9+Eqt4X8S2Xg/wAQahqNxZPd3n2ZYbWMHaFZlUMxYcjAyOPWsoQUpWZVepKEG4q7OKjsbuYzLHBK5gUvKApyig4JPoORSfY7prZroQymBXCNKB8oYjIGfXg/lXsV1478Lefc219pN5YpevJNcxi2XzIncRH5SeTjbIef73Ssr4jeNNF1exli0iynt47ia2miZ7YRJJ5SOrtgcHkj9a6nQj3PPjjaknblPPbfw1rl1uFvpd9KVhFwwSFjiI/x9Pu+9ZZkZDjnivZ7H4nade/Z7u/fUg9ktjcTSwwAiR4d4MZwQFVt4wenHSvIp1l1K+ne3gd2ld5AiLuIGSe3oKznTStY3w+InJvnViKO5PRqmByKjg0y8uYJZ4LWeWKEZkdIyyoP9ojpTInwcGsnFrc7Y1E3ZMnJozSZpKk0Nfw1qtro2tWt/d2CX8MDbjbyNtVzjjnB6HB/CvXJfib4Zv4EvxqOp2d7HapCLWRTNGWx87Z4DMR8oJGB1xXhm6lD4relX5NDhxOBhXd2fQD/ABZ8Gf2nbysty2wvIlwkbK0BZlJAySd2BgkYHoBS6l8W/CV7E/lXV/bvPN8pCPmBQHG44PcsD8mDjrk18/bzSFzWn1t72OX+x6b6s6n4jeIbPxJ4onvrHJg8mOIOQRvKoAW5yeSO5z61b8BbhoniNlXcRaxcf9vEVcWDkn6V1ng3jw74l5x/o8PJ6f8AHxHXFUk5Ns9SnSVOKguhrfHM4+JerLtAIjtx/wCQEql4O0iDWPH9tHcSJHaW+Lq4kOQqRxoGJOM+lWvjm5HxM1jOCPLt+T/1wTmuTk1G8tdQvIrOZ0F1EsEioP8AWIQp2n2yB+VbUviTMMQm6bSPXNT0zTfEfiPR9fvJLLWoJ7S6S7FsXWJpYUd1HIBHylPyNY0GiaVrkmhX76ba29u1hc3k0HmutvHtlKjdklgnTIXk1U8UeC/FXw18NaffrqbfZ75szwRDH2aVouFbPUlHI4rktK17xHaPaT6fPdj7IjRQbE3KqkksuMYIyc4Nd3MmeOqL5dGei+KNI0mw8F6te6TFBEl9YQtILdHSIst1tygck4465568Vyfwi1V7PxC9pFBBm6t5w87LmRUELkqp7A8Z78U3xbq2v3dnYx3HiBtUGo2itLBGhHkfPkREYHRueOK53SYtV0vVrc25lsrmQmJXZSCA42nr7E1Eviua0kvZtSZ6h4Vntrbw74T0yBb+K71R50823cCEOZNoMqYPm8YBBxha8bv4Tb388ZKkpIykqMDg9h6V2/iKXxJ8L9X1XwhBrG6NG2yPEvBLKMlSRlcg4OMZrU074Hz3WnWlxqnifRtJv7+NZrWwupCJZFb7uf7uT61M/eVkaUGqUnKXU82HIpPat2TwhqsHiM+HGtidTW4+zeSO75wMH096s+P/AALffD/XTo2ozQy3IhjmYwklRuGcc9xXM6bR6UK8W0kzmDSZpTSVidAUdqTFGOKRQq/xfSuu8Jq3/CMeJyGC/uLflh/08JXIr3+ldj4UV/8AhFPExRckW9v1H/TwtK10S2XfjgP+LlawQMfJb/h+5Sl+Ffhf/hJ/iPaRTbRZWjC7undtqpEgBJJ7dqm+M8sI+IerhsvxBx/2xSsdPFN94am1/T9NjijOpQi3md1/eRRjBIU9s9DXRTaTuzjrxlKNonuWoaX/AMJppfjLTf8AhLdH1qfUT9usLS1mYvG8Z4GD22DGB3rjtE8Sat4N+B0NzpMq2tzNrckLS7AzBfKGQMjjpXk/hXxZf+EddtdZsGX7RbNuVW+6w6FT7EcVo6t8RNQ1bw62gvb2sNodQk1EeUmCrsMFR6KOwrqVWJ5/1aovdse9WEd8sPhq50610tZU8Nq76lqA/d2GZD+8+ueBVP4mPb6l4G0HU7jVYNcvYdYW3Gopa+TlcZZAf4lyOteW6Z8cfEOlzac0UVm0NlYDTjA8e6OeIEn5wTycmlvPil4j8efZfDgs9OCS3sUllBGgiS2ccBU5ACnPOafPHQy9hUV9NCP49Pn4r6/jtMo/8cWpPDGlzalEvjPxnf3X9kWW2ODe/wC9vXT7sMeewxyegFYXiWfWvG3xEukvYraLV728EEkcbARrIMLgHJ4465r0rxT8SLzw7pekQvofhfWNPiRrS3kmsCpR48CRdrH15z3z68UoGlV/DBbs1/Aceo+LJvEnxFtf7NGuXUjW1jbSTKgt2IUGT5zg4XAHvmuZ/aL0S+sfE1hfXZiKXFhBEpWVWYuiANkA5HJ4PeuH8SjUrlYPE81lZ2Fpq7u0EVoQsa7MBgEByoz61P4nv9c8c2s/iq5gt1trFLexkMbhcELhPlJycgckVNSSNKFJxkpdDj260maDSZNcLZ7S2CjNJRSGKv8AF9K7Twr/AMib4p4P+ptug/6eFrjFGdx9B/Wu58Hj/ijfFOOvk2v/AKPWhbMifQX40kn4jayMn/l3HXP/ACxTvXFTTpcXDSuh3ty2G4Jr3bxj4b0LVvFV5Lq8iw38zRiRA+VbEa4IPuMVVPwW0S9QPBd9fvBT0/xrqeHmlqjljiIN6M8OdIzl9r47/N3/ACqJtnbd+de2zfAiAYNvevJ/eV8A/gcVwvibwfZ+Fnjg1CO4W6kyyxqwwVzjOfz/ACrmlLk+JG0WpbHE5X1P50KxUgqSCOhBra2aSuQbe4b/AIGP8KaRpOeLW5/77X/Cj2iG4vsZSSSJKJVdlcHcGDcg/WtDWdf1LxDcJPql7NdSxoI1Z26KPT/PNPZdMz8tvcY93H+FDrpmBstpwfdx/hVqtG1iHSu72KqsSiqXYgdAT0pCWClQ52nkjNXQbDAAt5ffLj/CkY2h+7A4+rD/AAqHWRag+xQIpvHvV7bb4/1TfnQRDjHk/rWfOjWzKQ2+h/OlAXvn866rSPCcerwpJb+b8wzg44/Grlz4Ags+Z7iQHuOAPzqqadR2iiJ1Iw+JnFgqAcA88cmu48H4Hg7xQx5xFa44/wCm4rO/sKwU7UDufbmut0zSZbbwH4hlgsl8syWkTM56ZcsD/wCO/rW8qEoxbaM1WjOSimXfjDIsXjiYkOVzH/6JWsjw544bQ7pfmmkhHVG6fnXVeIpfDev6yNa1nxKLczTqojg06R/3flqATzwcgjj0qrcaF8No5CreNZAOoA0t+n5160qlSyp3tot0zx1TV3Na/NHo+ha7BqkCsGG5gK8q/aEi2+INKIxzaHv/ALZrf03U/BehvGbTxq0qc7xLp0o+m3FM8X6r8OfF727aj4glaW2XYkkVhOpK56H1rkxNHmjpv6M68PU5Za/mjwwjFJivWdT8D/D278P3moeHtZ1SeaCN2HmW7KodRnaQ3Y15KZh6da8GnXjOcoLeLsz2OV8ql0YuMmgU3zh6UeataiJB6UtNEi9ARR5i+ooAfRirGlwRX2oQWzybFdsMfQV6Rd+HfhxpIit9SvdUW6cZxbRb2xjgkEjFc8sQo1Y0rNtl8j5HPojH8I6gLSxVc9jxT7mSbUpTNMzsn8Kk9f8A61bdjYfDSJRI+ueI1AGBGdPUcf8AfRrTRvhoAc634iBxwPsC8/rX1GFtTp2kn9x4OIXPPmT/ABOQSYQnAUDAziu504pJ8OPETDOw3NkRx3+aoo4Phw6GVb7xNLGBy6aapB/HNV9f8VeFLLwtqWnaDqGoSR3DQOVurMKWZGIOCDxgN+NcuIrVZU5Rvf5G9CjGNSMmrHYaPo8Phrwrpt9BZw3Wr30IumllxmOPsiZ6ccn1JqODyvGmnSWmo2qS3TLKyXCLjyyvTnHBqloevxeJtCs9LfUEstT02Py4i5AEqA5C84DDgAjINaer63o3h+1mubkwjULqDy3VJFwxPXagJxnAG4npXDi44n6207819P0OvCzofVk1bltqeVyw7JWt5flaNipbHcHn61GVw2BnZn8qZc3kc8sk7yx+Y7lzhhjJOai82OZkQz5DyqJPLPzbcjOPfFfoCajTTnvbU+LcXKpaG1zrdB00f8Ixr2ou+5VtZoliPQny87j9O1eHBRgc16h4f8d6fJ4b1rSQhhnuWmS3iG5iVKYUknvXmM1rPbAecpTPTPevzB16lfG4irNWTa5fRI+8o0I0MPTgnrbX1G7OeDQUx3qM9AAwz9aByR+8FblEq7e9O3IP4RVY45/ejig7R1loEb3hgLca9ZRBAd0gGK9E8aWVrpHi2K/BaQ6khZlPWJhhTj2P6V5j4X1O20TW4b67DPHFk/KuTntXV6l4vsvGHi7Q0J8qxVhBK8/yBd7fez2xkH8K4aftoZnTqxXuJamtWEKmElBv3jTZ2fccAjgZxW34Shi1jX0huVVoFjaaRMAA4wB74yRXLyXcCMU+0KxB5I71Z0bxAmkalFeRyq5TKumcbkPUfX/Cv0XGJToSVN+9bQ+Nwl41oua0uM8S/FjXT4gmh0WVbLTbWUxRW5jU71U4y/1x0HStrx/ZQXvhuw8QQxiGS+jHmxDgbsg5/mK0NPsPhvPqUmuTzwmdz5pillKIr5yTsA6+2cVm/EHxja+ItttYoqWVso2bht8w8DgdgAOK+Kw9OopuyaSTvc+rrVIcurvfY//Z" x="222" y="124" width="54" height="64" preserveAspectRatio="xMidYMid meet"/>
+        <text class="tc" x="284" y="150">Écran</text><text class="tcs" x="284" y="168">OLED</text></g>
+      <g class="node" data-n="bat"><rect class="box cs" x="215" y="208" width="160" height="84" rx="10"/>
+        <image href="data:image/jpeg;base64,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" x="222" y="218" width="54" height="64" preserveAspectRatio="xMidYMid meet"/>
+        <text class="tc" x="284" y="244">Batterie</text><text class="tcs" x="284" y="262">Li-Po 600 mAh</text></g>
+      <g class="node" data-n="modem"><rect class="box cs" x="215" y="302" width="160" height="84" rx="10"/>
+        <image href="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCACAAIADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD6pooooAKKKKACio3uYIm2STRo2M4ZgDimNqFmgLNd26gckmQcUAT0VTXWdMc4XUbNj6CZf8aki1KynYJFeW8jHoFkUn+dAFiioXvbWNgr3MKMRkBnAJFMXVLB2ZVvbYsv3gJVyPrzQBZoquuo2Tjcl5bsD3EgP9ael3bysEjnidj0CuCaAJaKKKACiiigAooooAKKKKAOQnSKTxtfLMwVDBagn8ZazPixaWsHgfWvII5sZdy5yBxXm3x78X654Y8eLHo+oy2izWETSKiqd5Dvg8g+tcafG3jC8nEGoazeXll5ojuIobIssihhuXITB6gfiPWud0JOTehqqiSSLPgbU47qOaay06S5u7C2iCb0UbCflYrtAYjA/XnvVzStftfDPj/7PFYvE9wixm2TACF4yx+bP94+nrXP3N2LbUrvU9Fi1O2mnZXCy2shQg8tuAGDwQQfxrO0yxu/7eg1LUPtsio7PKxt5QxADZAJHord/wCE+ldVr7mN7Honi3xHDqHiG0thDJFP9mZIw2G3KrMSxIPAIHA96yb7VNJmOqm1tWs2eUJHK8QjwDL93PU5UMtY1y9ha+JtOv449QSBI3jlR7aRpDy69COvB79vapLi4S7nhV49VmiF4sjma1dpAAzEKMKOCzLx1/MVHItLdB8257x8F9MNr4E0u0vUCTRLKGXI6+Y3cV0d/HFF4n0NY8EebPz/ANsWr5+f4j6/aWBNpqWo2jeU0jf6ERErMVO7lTwd6n0+Yeorrvhp4vv/ABB8QbG0u9YuL9ITcFEkQLt2xYYnCjnJ/WsVRkpX03NHUTVj3iiiitzMKKKKACiiigAooooA+YP2k7ea5+IEKwxM+3To84GcfO/WtDwTpkepWdtFFNKWub2aNAlwUjBCiRicA55QfkKZ+0FPLH48eON2VZNLh3AHAOJiQTyOh9x9RXTaJpV9rcYuLC8jhls7xmMplOWzEq5DBpOf+BGpqX5UkbYZQdT95tr99tPxMvV9IbR557a7ivAItu0/byVkQjAI+Tpxjn0qPQbWbxW11Hp9veSeSuJWlvgAN28Y5Tk/M/5muk1DwTrmoODcX1tdcBSZrpwxx24Tp1/OtTw74QOgeHZtNivIobu5n86WVCWAGR8ozgn5Rjt1NYRjNy12PWqywVPDtqKdTTq7efUwP+EF10qA0E7Pz+8/tJQxyWJ5Efcs350i+A9aH/LK9XHPy6qB6f7H+yPyFdemiTJdJN9siYEETxt92QlQN2P7xO7uOtQ23hm6ttRhuPtgmgjIPku7YPHXoeQc49sdK29ku55f1iP/AD7X/k3/AMkecePPDd/onhO5urg3MMStFHte9EyMC6LgrtHQIvP+yKrfAqfyvHUFu3mhppLyVcBSjrtXnPWvQPi1n/hETg4/0u35zjH7we4/nXAfCdkk+MheM5UyahyDnJ+XJzubPP8AtH61cVZNGE5KUrpW/rzufSVFFFAgooooAKKKKACiiigD5z/aBs8eNPtpmUYsIUEe07j++656d/Wu28IZ/s3VZC3mN9oU5lJbkKvqzE/ma5D9oLUgPEzacJZw7WUMgQAeW374ck9c8V2/w8ybW8WRSD5ikhgc52L1yAf0pPdAieSQ7I7mJrQRBhwVYZY9f5VXEsELtIXt1k3Z+ZW5H9a3ptSiGqrpdvZPcyhVlnZdoS3RiQCxJ5JwcAZPBqLTtYtNWvru2tLYPDaO0T3BKbTIDgqFzu4ORnAGQcZqgMWe6Rip8y2Abl1fcp69q6ixu4L23ElvIHQfLketcX4n8UahpOo3kUbWMcEKgx+dGMk4zj3ptp4zv5ITtNqkhUFI1TGSe5+nFMRe+K2P+ERIJI/0y35HX/WCuH+ElnLN8VZb5FJijuL9HZic7iFOeWYnPrk9etdF44u7vUPh7DNegC4e9gDBBjpIOlc78J7kxfFd7MxlyZr5vMcsHBwvBBA/UA1PVgfRFFFFAwooooAKKKKACiiigD53/aAuoX8VSWBV/PeygdWCKRt80AjOCeuOMHp09eq8P6rF4U8N6vqd3byFbZkJijj2FiVUAAbEwCSP4RXn37R8wh+IcTLNcRP9gi/1aggjc3ckVp/D3xfpGi6VPo93ZXN2l1cuqoiKy8MBg5PXpSlpZiT1segaJrNlr8q+ILa4n09m2wTxEB0uEHK544I3cMMdcc1c0m00zSdRvp7O6Cx3bGeSDyBkOTksHA3EZydpyAScY6Vg2/xE8N+HNNPlaVeWFlHgkiIBFz05z7j+VXm+Jdgmd2l6qNuc/uRxjdnv/sN/3yaOePcdmYXiu2R/Et3JKstwj7fkj+bYAq9uo7ms8TfZL+2HlwrEyMJZV+bnlgSPXAA5rVvvEHhi+vpri50jWDPICJMR4zgkdj6q35Gg+IfC5mZ/7F1pndViIEBIOMAcZ68gZ9xRzoLEXi4F/hlbN5huBJfQMrBcblaXjjnsfeua+Eq+X8Ydm0qRLqOVK7dv3eMbVx/3yPoK0/iP4nstX8Gtptjp19bxpJDNumiCRhAyHGc8ffT/AL6FYPwPd5PibZ7mJCrfKPYDbxTVndoXWx9O0UUUDCiiigAooooAKKKKAPIvir8NdK8Wa++o3k9wlwtsI0CDKALk8/XPtXjPh6zfUjfwwtcJPFM7ofMMaByrZbhj3UHI9PpXo/xn8Sa1YePYdJtLm5t7K6toyzocKGO4Ht1OAOo6ivK/sh0XVIJJrmVpGkdGimu8Yy5j4AHPHzYzjp1FVBPW4pNFy/tBp9iLPXbjeyj94i3zncoY42qxw+MDv/KtDVne3sIPPguo7SVU3XIuWXzBkKGBzuAYSOTknG85FYOqaems6tZRx3kNtlXHzyF5MrI4455Pyeo61leILa6s0to5tRurrz0LskucLzgD7xBPT6dOo4duor9DZutRhtr21RdTzHIyhyupzvgHG7cR0HzP+Zps+shLR3S/QSCQkeXqU5ZcbSCOeeRn8B6CsdvBuvxnEmmSoc4w5VTn6E0r+DteibY+myK+0ttLLnAGc4z6UXQWGJrt7OrQN58qSgIYWuZWDD5eMbv9hP8AvlfSvVfgrYX1p8TbVruCCEeVdDETMcuQpJ57cfpXlXha5Ft4gspCjOhfYwVNxKsCDgdzzXqvwM1WXUvHlozRxRri5OFO1iCpIynQYBwT3/Ck2Ox9K0UUVIwooooAKKKKACiiigDxT4yXk1t4iijiXTgJDCSbsA89Bt9O/wCleKaj4bu9XuZ7myDfKI4xDJkyDEcYO5sYGNwJzjofSvqLxp8J/Cvja7fU9YtJ5LtYPJWSOdkwoyRwDjua8XsPgnbGygmXX76FpEVyqIAASmfX3IrOVSFN+91LUZS0RzMNlfw6g84NnPa3qboxk7IZHddufkzyU4BAGFPQDnnPEmkT6bepeymBUuZmZUgOOhG7HAxg5H1rvdU+F9l4au9HvG1S4vludTtbaWCZQFkR25zzz0x+Ndh8QvhFpGveL765jn/suNY4VENtCqoTtGWx6/4VTxEOXm6CVKV7HK+HNY/tLz9QtboQxSuECXbpkbFA755IwT7mo1t9TXwlPYvqVuLnZJgCRSwy5IPA7DH5VdPwH0vnOu3Z4P8AyyX1+tPX4DaSMr/bd6cE/wACc8Vh7ale92ack9tDzTwhpVxc65ZLJZ3LRMQcx7kIypKsGGPTPB5xXr3wc0tLHxvaSf2Z9mkkjn3bjlkAUDOSxJDcnn1HpWX4l+Ftvpfhi6u49ZnLadAZo9qBS22M4BIPsOcV7B8PfAWi6Lpuk6tbC9a8ezjZmmu5HXLoCx2k7R1Pbit41FPWLM5Rcdzt6KKKokKKKKACiiigAooooAKh+xWp/wCXaH/vgVNRQBAdPs2Kk2luSpDDMY4I706Wztpm3S28MjerICalopWAr/2dZf8APpb/APfsf4Uv9n2f/Ppb/wDfsVPRRZBcrnTrJgVaztyDwQYxz+lWFUKoVQAAMADoKKKdgCiiigAooooA/9k=" x="222" y="312" width="54" height="64" preserveAspectRatio="xMidYMid meet"/>
+        <text class="tc" x="284" y="338">Modem 4G</text><text class="tcs" x="284" y="356">A7670E + SIM</text></g>
+
+      <!-- serveur et applications -->
+      <g class="node" data-n="broker"><rect class="box cy" x="440" y="290" width="130" height="110" rx="16"/>
+        <text class="t" x="505" y="338" text-anchor="middle">Broker</text><text class="t" x="505" y="356" text-anchor="middle">MQTT</text><text class="ts" x="505" y="378" text-anchor="middle">Mosquitto</text></g>
+      <g class="node" data-n="sms"><rect class="box cgr" x="440" y="432" width="130" height="58" rx="12"/>
+        <text class="t" x="505" y="458" text-anchor="middle">SMS</text><text class="ts" x="505" y="476" text-anchor="middle">passerelle</text></g>
+      <g class="node" data-n="server"><rect class="box cb" x="640" y="290" width="130" height="110" rx="16"/>
+        <text class="t" x="705" y="338" text-anchor="middle">Serveur</text><text class="ts" x="705" y="360" text-anchor="middle">Node.js</text></g>
+      <g class="node" data-n="db"><rect class="box cp" x="840" y="40" width="140" height="90" rx="16"/>
+        <text class="t" x="910" y="80" text-anchor="middle">Base</text><text class="ts" x="910" y="102" text-anchor="middle">PostgreSQL</text></g>
+      <g class="node" data-n="fcm"><rect class="box co" x="840" y="290" width="140" height="110" rx="16"/>
+        <text class="t" x="910" y="338" text-anchor="middle">Firebase</text><text class="ts" x="910" y="360" text-anchor="middle">notifications</text></g>
+      <g class="node" data-n="apps"><rect class="box cg" x="840" y="425" width="140" height="90" rx="16"/>
+        <text class="t" x="910" y="448" text-anchor="middle">Applications</text>
+        <text class="ts" x="910" y="468" text-anchor="middle">Responsable</text><text class="ts" x="910" y="484" text-anchor="middle">Proche</text><text class="ts" x="910" y="500" text-anchor="middle">Ambulancier</text></g>
+
+      <g class="pill" id="pill"><rect id="pillr" x="0" y="0" width="10" height="24" rx="12"/><text id="pillt" x="0" y="16"></text></g>
+      <g id="cut" transform="translate(407 346)"><line x1="-10" y1="-10" x2="10" y2="10"/><line x1="-10" y1="10" x2="10" y2="-10"/></g>
+      <circle id="pk" class="pk" r="8" cx="0" cy="0"/>
+    </svg>
+    </div>
+    <div class="legend"><span><i style="background:var(--alert)"></i>alerte</span><span><i style="background:var(--ok)"></i>accusé ou réponse</span><span><i style="background:var(--pos)"></i>position ou statut</span><span><b style="color:var(--r)">✕</b> liaison coupée</span><span>Photos réelles : ESP32-S3, écran OLED, batterie, modem A7670E</span></div>
+    <div class="msg empty" id="msg"></div>
+  </section>
+
+<style>
+.tl{padding:14px 18px}
+.tl .hd{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;letter-spacing:.04em}
+.tl .hd span{font-weight:400;color:var(--muted)}
+.track{display:flex;margin-top:12px;overflow-x:auto;padding:0 10px 4px}
+.st{flex:1 0 82px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;position:relative;font-size:11.5px;line-height:1.3;text-align:center;color:var(--muted)}
+.st::before{content:"";position:absolute;top:14px;left:-50%;width:100%;height:3px;background:var(--line);z-index:0}
+.st:first-child::before{display:none}
+.st.done::before,.st.cur::before{background:var(--ink)}
+.st .c{position:relative;z-index:1;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--ink);background:var(--surface);display:grid;place-items:center;font-weight:700;color:var(--ink)}
+.st.done .c{background:var(--soft)}
+.st.cur .c{background:var(--acc);box-shadow:2px 2px 0 var(--ink)}
+.st.cur{color:var(--ink);font-weight:700}
+</style>
+  <section class="tl bx">
+    <div class="hd">DANS CE SCÉNARIO <span id="tlc"></span></div>
+    <div class="track" id="track"></div>
+  </section>
+</main>
+
+<style>
+.panel{display:flex;flex-direction:column;gap:14px;min-width:0}
+.stepc{padding:18px 20px}
+.stepc .top{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700}
+.tag{border:1.5px solid var(--ink);border-radius:999px;padding:1px 10px;font-size:11px;background:var(--b)}
+.tag.MONTRE{background:var(--acc)}.tag.RÉSEAU{background:var(--y)}.tag.SERVEUR{background:var(--b)}.tag.APPLI{background:var(--o)}
+.stepc h2{font-size:21px;line-height:1.25;margin:12px 0 10px}
+.stepc .txt{font-size:13.5px}
+.note{margin-top:12px;padding:8px 10px;border-radius:8px;background:var(--soft);font-size:12.5px;color:var(--muted)}
+.note[hidden]{display:none}
+.chg{margin-top:14px}
+.chg h3{font-size:11.5px;letter-spacing:.06em;color:var(--muted)}
+.chg ul{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:6px}
+.chg li{display:flex;gap:8px;font-size:12.5px}
+.chg li::before{content:"+";flex:none;width:18px;height:18px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-weight:700;font-size:12px}
+.nav{display:flex;gap:8px;margin-top:18px}
+.nav .btn{flex:1;font-size:12.5px;text-align:center}
+.keys{margin-top:8px;font-size:11px;color:var(--muted);text-align:center}
+.keys kbd{border:1px solid var(--line);border-radius:4px;padding:0 4px;font:inherit}
+.learn{padding:16px 20px}
+.learn h3{font-size:12.5px;letter-spacing:.05em}
+.learn ul{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:10px}
+.learn li{display:flex;gap:10px;font-size:12.5px;line-height:1.45}
+.learn li .bx2{flex:none;width:17px;height:17px;border:1.5px solid var(--ink);border-radius:4px;display:grid;place-items:center;font-size:12px;font-weight:700;margin-top:2px}
+.learn li.ok .bx2{background:var(--acc)}
+</style>
+<aside class="panel">
+  <section class="stepc bx" aria-live="polite">
+    <div class="top"><span id="cnt"></span><span class="tag" id="tag"></span></div>
+    <h2 id="tt"></h2>
+    <p class="txt" id="tx"></p>
+    <p class="note" id="nt" hidden></p>
+    <div class="chg"><h3>CE QUI A CHANGÉ</h3><ul id="chg"></ul></div>
+    <div class="nav"><button type="button" class="btn" id="prev">← Retour</button><button type="button" class="btn main" id="next">Suivant →</button></div>
+    <p class="keys"><kbd>←</kbd> <kbd>→</kbd> étape · <kbd>R</kbd> rejouer · <kbd>Espace</kbd> pause</p>
+  </section>
+  <section class="learn bx">
+    <h3>VOUS ALLEZ APPRENDRE</h3>
+    <ul id="learn"></ul>
+  </section>
+  <p style="font-size:11.5px;color:var(--muted);padding:0 4px">Conception prévue. Le serveur, la base, Firebase, les applications et les scénarios 5, 7 et 9 sont des propositions à confirmer avec AmbuLink. Les messages sont des exemples. Dessin de la montre : illustration, pas une photo.</p>
+</aside>
+</div>
+
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var REDUCE=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+var EDGES=['e1','r1','e2','r2','edb','efcm','eapp','eapp2','esms','esms2','ewatch'];
+
+function A(t,b){return{topic:'ambulink/montre/M01/alerte',body:'{"id":"M01-15","type":"'+t+'","lat":34.7406,"lon":10.7603,"batterie":'+(b||72)+'}'}}
+var ACK={topic:'ambulink/montre/M01/accuse',body:'{"id":"M01-15","recu":true}'};
+var POS={topic:'ambulink/montre/M01/position',body:'{"id":"M01-16","lat":34.7407,"lon":10.7605}'};
+var BAT={topic:'ambulink/montre/M01/alerte',body:'{"id":"M01-20","type":"BATTERIE_FAIBLE","batterie":12}'};
+var STAT={topic:'ambulink/montre/M01/accuse',body:'{"id":"M01-15","statut":"EN_ROUTE"}'};
+var SMS={topic:'SMS',body:'AMBULINK M01 CHUTE 34.7406,10.7603 bat 72%'};
+
+function S(o){var d={nodes:[],edges:{},anim:[],screen:['Veille','OK'],flash:0,montre:'Veille',reseau:'4G connectée',serveur:'—',delai:'—',changed:[],tag:'MONTRE'};for(var k in o)d[k]=o[k];return d}
+
+/* briques communes */
+var VEILLE=S({title:'Veille',text:"La montre surveille le poignet. L'ESP32 dort presque tout le temps. Le capteur de mouvement reste éveillé et peut le réveiller.",nodes:['watch','esp'],changed:['Capteur actif, GPS et modem éteints'],pill:['Veille','esp']});
+function FLASH(T){return S({title:'Enregistrement en flash',text:"Avant tout envoi, l'ESP32 écrit le message dans sa mémoire flash. Il ne l'effacera qu'après l'accusé du serveur, même si la batterie s'éteint.",note:"Dans Wokwi, la file est en mémoire vive : elle est perdue au redémarrage.",nodes:['esp'],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],changed:['1 message en attente : '+T],pill:['File : 1','esp']})}
+var RADIO=S({title:'GPS et modem allumés',text:"Le GPS calcule la position. Le modem 4G s'accroche au réseau avec la carte SIM et ouvre une connexion chiffrée (TLS) vers le broker.",nodes:['modem','watch'],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],tag:'RÉSEAU',changed:['GPS : position trouvée','Modem : connecté au broker'],pill:['Connexion TLS','modem']});
+function SEND(T,b){return S({title:'Envoi par MQTT',text:"Le modem publie le message sur le sujet « alerte ». Le message reste en flash tant que le serveur n'a pas répondu.",note:"Dans Wokwi, le Wi-Fi remplace la 4G.",nodes:['modem','broker'],edges:{e1:'alert'},anim:[{p:'e1',c:'alert'}],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],tag:'RÉSEAU',msg:A(T,b),serveur:'en route',changed:['Message publié sur ambulink/montre/M01/alerte'],pill:['alerte M01-15','broker']})}
+function BROK(T,b){return S({title:'Le broker transmet',text:"Le broker ne lit pas le message. Il le remet à tous les abonnés du sujet : ici, le programme serveur.",nodes:['broker','server'],edges:{e2:'alert'},anim:[{p:'e2',c:'alert'}],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],tag:'SERVEUR',msg:A(T,b),serveur:'message reçu',changed:['Le serveur reçoit l’alerte'],pill:['abonné : alerte','server']})}
+function DB(T,b){return S({title:'Enregistrement en base',text:"Le serveur vérifie le message (montre connue, données complètes) puis l'écrit dans PostgreSQL. L'identifiant unique M01-15 évite de l'enregistrer deux fois.",nodes:['server','db'],edges:{edb:'alert'},anim:[{p:'edb',c:'alert'}],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],tag:'SERVEUR',msg:A(T,b),serveur:'enregistré',changed:['Alerte M01-15 écrite en base'],pill:['INSERT M01-15','db']})}
+var ACKS=S({title:'Accusé de réception',text:"Une fois l'alerte enregistrée, le serveur publie un accusé. La montre le reçoit, efface le message de sa flash et affiche « Alerte reçue ».",note:"Dans Wokwi, le broker public renvoie le message : l'accusé est simulé.",nodes:['server','broker','modem','esp'],edges:{r2:'ok',r1:'ok'},anim:[{p:'r2',c:'ok'},{p:'r1',c:'ok'}],flash:0,montre:'Alerte reçue',screen:['Alerte','recue'],tag:'SERVEUR',msg:ACK,serveur:'enregistré',changed:['Flash vidée','Écran : « Alerte reçue »'],pill:['accusé','modem']});
+var NOTIF=S({title:'Notification des proches',text:"Le serveur demande à Firebase d'envoyer une notification. Le responsable, le proche et l'ambulancier la reçoivent sur leur téléphone, avec la position.",nodes:['server','fcm','apps'],edges:{efcm:'alert',eapp:'alert'},anim:[{p:'efcm',c:'alert'},{p:'eapp',c:'alert'}],montre:'Alerte reçue',screen:['Alerte','recue'],tag:'APPLI',serveur:'notifié',changed:['3 téléphones prévenus'],pill:['notification','apps']});
+var SUIVI=S({title:'Suivi de la position',text:"Tant que l'alerte dure, la montre envoie sa position toutes les 10 secondes par le même chemin. Les applications voient le patient bouger sur une carte.",nodes:['modem','broker','server','apps'],edges:{e1:'pos',e2:'pos'},loop:true,montre:'Alerte reçue',screen:['Alerte','recue'],tag:'RÉSEAU',msg:POS,serveur:'suit la position',delai:'10 s',changed:['Une position toutes les 10 s'],pill:['position','broker']});
+function CUT(){return S({title:'Envoi impossible',text:"Pas de réseau : le message ne part pas et reste en flash. L'écran affiche « Non transmise » et le buzzer continue, pour attirer l'entourage.",nodes:['modem','esp','watch'],anim:[{p:'e1',c:'alert',to:.5,back:true}],cut:true,flash:1,montre:'Alerte',reseau:'coupé',screen:['ALERTE','Non transmise'],tag:'RÉSEAU',changed:['Message gardé en flash','Écran : « Non transmise »'],pill:['pas de réseau','modem']})}
+
+var SC=[
+{id:'chute',grp:'Cas normaux',kind:'Cas normal',title:'Chute détectée, réseau disponible',lede:"Le chemin complet : de la chute du patient jusqu'au téléphone du responsable.",
+ learn:[["Comment la montre reconnaît une chute",1],["Pourquoi 15 secondes pour annuler",2],["Pourquoi le message est d'abord gardé en flash",3],["Le chemin montre → broker → serveur → base",7],["Qui est prévenu, et comment",9]],
+ steps:[VEILLE,
+  S({title:'Chute détectée',text:"Le capteur mesure une chute libre puis un choc. Il réveille l'ESP32, dont le petit modèle d'IA confirme : c'est bien une chute.",note:"Dans Wokwi, des seuils (moins de 0,5 g puis plus de 2,5 g) remplacent l'IA.",nodes:['watch','esp'],edges:{ewatch:'alert'},anim:[{p:'ewatch',c:'alert'}],montre:'Réveillée',screen:['Chute','detectee'],changed:['ESP32 réveillé','IA : chute confirmée'],pill:['chute ?','esp']}),
+  S({title:'15 secondes pour annuler',text:"La montre vibre et sonne. Si le patient appuie sur Annuler, c'était une fausse alerte. Sans appui, l'alerte part.",nodes:['watch','oled'],montre:'Confirmation',screen:['Annuler ?','15 s'],delai:'15 s',changed:['Vibreur et buzzer actifs','Compte à rebours de 15 s'],pill:['15 s','oled']}),
+  FLASH('CHUTE'),RADIO,SEND('CHUTE'),BROK('CHUTE'),DB('CHUTE'),ACKS,NOTIF,SUIVI]},
+{id:'annule',grp:'Cas normaux',kind:'Cas normal',title:'Fausse alerte annulée',lede:"Le patient se cogne le bras : la montre croit à une chute, mais il annule à temps.",
+ learn:[["À quoi sert le bouton Annuler",3],["Pourquoi rien ne part avant 15 s",4]],
+ steps:[VEILLE,
+  S({title:'Choc sur le poignet',text:"Un geste brusque ressemble à une chute. Le capteur réveille l'ESP32, qui hésite et préfère prévenir le patient.",nodes:['watch','esp'],edges:{ewatch:'alert'},anim:[{p:'ewatch',c:'alert'}],montre:'Réveillée',screen:['Chute','detectee'],changed:['ESP32 réveillé'],pill:['chute ?','esp']}),
+  S({title:'15 secondes pour annuler',text:"La montre vibre, sonne et affiche le compte à rebours.",nodes:['watch','oled'],montre:'Confirmation',screen:['Annuler ?','15 s'],delai:'15 s',changed:['Compte à rebours lancé'],pill:['15 s','oled']}),
+  S({title:'Appui sur Annuler',text:"Le patient appuie sur Annuler avant la fin. Le son et la vibration s'arrêtent tout de suite.",nodes:['watch'],press:'ANN',montre:'Annulée',screen:['Annule','OK'],changed:['Alerte annulée'],pill:['Annuler','oled']}),
+  S({title:'Retour en veille',text:"Rien n'a été écrit en flash, rien n'a été envoyé : le serveur n'en sait rien. Le GPS et le modem ne se sont jamais allumés, la batterie est préservée.",nodes:['watch','esp'],changed:['Aucun message envoyé'],pill:['Veille','esp']})]},
+{id:'sos',grp:'Cas normaux',kind:'Cas normal',title:'Appui sur le bouton SOS',lede:"Le patient demande lui-même de l'aide : pas de délai d'annulation.",
+ learn:[["Pourquoi maintenir SOS 2 secondes",1],["Le même chemin qu'une chute, sans attente",4],["La confirmation à l'écran",6]],
+ steps:[VEILLE,
+  S({title:'SOS maintenu 2 secondes',text:"Le patient garde le doigt sur SOS. Deux secondes évitent les appuis par erreur. L'alerte part sans délai d'annulation.",note:"Dans Wokwi, un simple appui suffit.",nodes:['watch','esp'],press:'SOS',edges:{ewatch:'alert'},anim:[{p:'ewatch',c:'alert'}],montre:'Alerte',screen:['SOS','2 s'],delai:'2 s',changed:['Bouton SOS détecté'],pill:['SOS','esp']}),
+  FLASH('SOS'),RADIO,SEND('SOS'),BROK('SOS'),DB('SOS'),ACKS,NOTIF]},
+{id:'coupe',grp:'Sans réseau',kind:'Sans réseau',title:'Réseau coupé puis rétabli',lede:"La montre est dans une zone sans couverture : le message attend en flash, puis part dès le retour du réseau.",
+ learn:[["Ce que fait la montre sans réseau",2],["Les nouveaux essais, 30 s au plus",3],["Pourquoi rien n'est perdu",7]],
+ steps:[S({title:'Alerte déclenchée',text:"Une chute (ou un SOS) déclenche l'alerte, comme dans le scénario 1.",nodes:['watch','esp'],edges:{ewatch:'alert'},anim:[{p:'ewatch',c:'alert'}],montre:'Alerte',screen:['ALERTE','Envoi...'],changed:['Alerte à envoyer'],pill:['alerte','esp']}),
+  FLASH('CHUTE'),CUT(),
+  S({title:'Nouveaux essais',text:"La montre réessaie, avec un intervalle qui grandit à chaque fois, sans dépasser 30 secondes. Ainsi elle ne vide pas la batterie à chercher le réseau.",nodes:['modem'],anim:[{p:'e1',c:'alert',to:.5,back:true}],cut:true,flash:1,montre:'Alerte',reseau:'coupé',screen:['ALERTE','Non transmise'],delai:'≤ 30 s',tag:'RÉSEAU',changed:['Essais espacés, 30 s au plus'],pill:['nouvel essai','modem']}),
+  (function(){var s=SEND('CHUTE');s.title='Réseau rétabli';s.text="Au prochain essai, le réseau est là : le message part enfin. Il n'a jamais quitté la flash.";s.changed=['Message envoyé'];return s})(),
+  BROK('CHUTE'),DB('CHUTE'),ACKS,NOTIF]},
+{id:'sms',grp:'Sans réseau',kind:'Sans réseau',title:'Pas de 4G : SMS de secours',lede:"Pas d'internet mobile, mais le réseau téléphone passe encore : la montre envoie un SMS.",prop:true,
+ learn:[["Le SMS de secours (commande AT+CMGS)",2],["Comment le SMS rejoint le serveur",3],["Pourquoi le serveur ignore le doublon",6]],
+ steps:[S({title:'Alerte en flash',text:"L'alerte est déclenchée et écrite en flash, comme d'habitude.",nodes:['watch','esp'],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],changed:['1 message en attente'],pill:['File : 1','esp']}),
+  (function(){var s=CUT();s.text="Le modem ne trouve pas d'internet mobile. Après plusieurs essais, la montre passe au plan B.";s.reseau='pas de 4G';return s})(),
+  S({title:'SMS de secours',text:"Le modem envoie un SMS court (commande AT+CMGS) à un numéro enregistré. Le SMS passe même là où internet ne passe pas.",nodes:['modem','sms'],edges:{esms:'alert'},anim:[{p:'esms',c:'alert'}],cut:true,flash:1,montre:'Alerte',reseau:'SMS seulement',screen:['ALERTE','SMS envoye'],tag:'RÉSEAU',msg:SMS,changed:['SMS envoyé'],pill:['SMS','sms']}),
+  S({title:'La passerelle prévient le serveur',text:"Une passerelle SMS reçoit le texte et le transmet au serveur. Le numéro peut aussi être celui du responsable, en direct.",nodes:['sms','server'],edges:{esms2:'alert'},anim:[{p:'esms2',c:'alert'}],cut:true,flash:1,montre:'Alerte',reseau:'SMS seulement',screen:['ALERTE','SMS envoye'],tag:'SERVEUR',msg:SMS,serveur:'SMS reçu',changed:['Le serveur connaît l’alerte'],pill:['SMS reçu','server']}),
+  S({title:'Enregistrement et notification',text:"Le serveur enregistre l'alerte en base, puis prévient les applications par Firebase.",nodes:['server','db','fcm','apps'],edges:{edb:'alert',efcm:'alert',eapp:'alert'},anim:[{p:'edb',c:'alert'},{p:'efcm',c:'alert'},{p:'eapp',c:'alert'}],cut:true,flash:1,montre:'Alerte',reseau:'SMS seulement',screen:['ALERTE','SMS envoye'],tag:'APPLI',serveur:'notifié',changed:['Base et applications à jour'],pill:['notification','apps']}),
+  S({title:'Retour de la 4G',text:"La montre ne sait pas si le SMS est arrivé : elle garde le message. Dès que la 4G revient, elle l'envoie par MQTT. Même identifiant M01-15 : le serveur voit un doublon et ne l'enregistre pas deux fois.",nodes:['modem','broker','server'],edges:{e1:'alert',e2:'alert'},anim:[{p:'e1',c:'alert'},{p:'e2',c:'alert'}],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],tag:'SERVEUR',msg:A('CHUTE'),serveur:'doublon ignoré',changed:['Doublon reconnu'],pill:['déjà reçu','server']}),
+  ACKS]},
+{id:'perdu',grp:'Pannes',kind:'Panne',title:'Accusé de réception perdu',lede:"L'alerte arrive, mais la réponse du serveur se perd en chemin.",
+ learn:[["Pourquoi la montre attend l'accusé",3],["Le renvoi avec le même identifiant",4],["Comment le serveur évite les doublons",5]],
+ steps:[SEND('CHUTE'),
+  S({title:'Le serveur enregistre',text:"Le broker transmet, le serveur enregistre l'alerte en base. Pour lui, tout va bien.",nodes:['broker','server','db'],edges:{e2:'alert',edb:'alert'},anim:[{p:'e2',c:'alert'},{p:'edb',c:'alert'}],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],tag:'SERVEUR',msg:A('CHUTE'),serveur:'enregistré',changed:['Alerte en base'],pill:['INSERT M01-15','db']}),
+  S({title:"L'accusé se perd",text:"Le serveur publie l'accusé, mais la liaison de la montre tombe juste à ce moment. L'accusé n'arrive pas.",nodes:['server','broker','modem'],edges:{r2:'ok'},anim:[{p:'r2',c:'ok'},{p:'r1',c:'ok',to:.5}],cut:true,flash:1,montre:'Alerte',reseau:'coupure brève',screen:['ALERTE','Envoi...'],tag:'RÉSEAU',msg:ACK,serveur:'enregistré',changed:['Accusé perdu'],pill:['accusé perdu','modem']}),
+  S({title:'La montre attend',text:"Sans accusé, la montre ne sait pas si l'alerte est arrivée. Elle garde le message en flash et réessaie un peu plus tard.",nodes:['esp','watch'],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],delai:'≤ 30 s',changed:['Message toujours en flash'],pill:['File : 1','esp']}),
+  S({title:'Renvoi, même identifiant',text:"La montre renvoie exactement le même message, avec le même identifiant M01-15.",nodes:['modem','broker','server'],edges:{e1:'alert',e2:'alert'},anim:[{p:'e1',c:'alert'},{p:'e2',c:'alert'}],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],tag:'RÉSEAU',msg:A('CHUTE'),serveur:'message reçu',changed:['Deuxième envoi'],pill:['M01-15 encore','broker']}),
+  S({title:'Doublon reconnu',text:"Le serveur voit que M01-15 est déjà en base : il ne l'enregistre pas une deuxième fois et ne renvoie pas de notification. Il renvoie seulement l'accusé.",nodes:['server','broker','modem'],edges:{r2:'ok',r1:'ok'},anim:[{p:'r2',c:'ok'},{p:'r1',c:'ok'}],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],tag:'SERVEUR',msg:ACK,serveur:'doublon ignoré',changed:['Pas de double alerte'],pill:['déjà reçu','server']}),
+  (function(){var s=S({title:'Flash vidée',text:"L'accusé est enfin arrivé : la montre efface le message et affiche « Alerte reçue ».",nodes:['esp','watch'],montre:'Alerte reçue',screen:['Alerte','recue'],serveur:'enregistré',changed:['Flash vidée'],pill:['File : 0','esp']});return s})()]},
+{id:'batterie',grp:'Pannes',kind:'Panne',title:'Batterie faible',lede:"La jauge de charge signale une batterie presque vide : la montre prévient avant de s'éteindre.",prop:true,
+ learn:[["Le rôle de la jauge de charge",0],["Prévenir le proche pour recharger",4],["Économiser pendant une alerte",5]],
+ steps:[S({title:'La jauge mesure 12 %',text:"La jauge de charge (MAX17048) indique à l'ESP32 qu'il reste 12 %. Sous le seuil de 20 %, la montre réagit.",nodes:['bat','esp'],montre:'Veille',screen:['Batterie','12 %'],changed:['Seuil de 20 % franchi'],pill:['12 %','bat']}),
+  S({title:'Le patient est prévenu',text:"Un bip court et un message à l'écran demandent de recharger la montre.",nodes:['watch','oled'],montre:'Veille',screen:['Batterie','faible'],changed:['Bip et message à l’écran'],pill:['recharger','oled']}),
+  S({title:'Message « batterie faible »',text:"La montre publie un petit message pour le serveur.",nodes:['modem','broker','server'],edges:{e1:'pos',e2:'pos'},anim:[{p:'e1',c:'pos'},{p:'e2',c:'pos'}],montre:'Veille',screen:['Batterie','faible'],tag:'RÉSEAU',msg:BAT,serveur:'message reçu',changed:['Message envoyé'],pill:['batterie 12 %','broker']}),
+  S({title:'Enregistrement',text:"Le serveur garde l'information en base : l'historique montre quand la montre a été mal chargée.",nodes:['server','db'],edges:{edb:'pos'},anim:[{p:'edb',c:'pos'}],tag:'SERVEUR',msg:BAT,serveur:'enregistré',screen:['Batterie','faible'],changed:['Historique à jour'],pill:['batterie','db']}),
+  S({title:'Le proche est prévenu',text:"Une notification demande au proche ou au responsable de recharger la montre. Ce n'est pas une alerte de secours.",nodes:['server','fcm','apps'],edges:{efcm:'pos',eapp:'pos'},anim:[{p:'efcm',c:'pos'},{p:'eapp',c:'pos'}],tag:'APPLI',serveur:'notifié',screen:['Batterie','faible'],changed:['Notification « recharger »'],pill:['recharger','apps']}),
+  S({title:'Si une alerte arrive quand même',text:"L'alerte reste prioritaire et part normalement. Pour tenir plus longtemps, la position est envoyée moins souvent (par exemple toutes les 30 s) et l'écran s'éteint plus vite.",nodes:['esp','modem'],montre:'Économie',screen:['ALERTE','Eco'],delai:'30 s',changed:['Position moins fréquente'],pill:['économie','esp']})]},
+{id:'reboot',grp:'Pannes',kind:'Panne',title:'Redémarrage pendant une alerte',lede:"La montre s'éteint au milieu d'une alerte. Le message ne doit pas être perdu.",
+ learn:[["Pourquoi la flash et pas la mémoire vive",2],["La reprise au démarrage",3]],
+ steps:[S({title:'Alerte en attente',text:"Une alerte est en flash et attend son accusé.",nodes:['esp'],flash:1,montre:'Alerte',screen:['ALERTE','Envoi...'],changed:['1 message en attente'],pill:['File : 1','esp']}),
+  S({title:'La montre s’éteint',text:"La batterie lâche, ou l'ESP32 redémarre après un bug. La mémoire vive est effacée, mais pas la flash.",nodes:['bat','watch'],flash:1,montre:'Éteinte',reseau:'—',screen:['',''],changed:['Mémoire vive perdue','Flash intacte'],pill:['coupure','bat']}),
+  S({title:'Redémarrage',text:"Au démarrage, l'ESP32 relit d'abord la flash. Il y trouve un message sans accusé : l'alerte n'est pas terminée.",note:"Dans Wokwi, la file est en mémoire vive : ce scénario n'y fonctionne pas.",nodes:['esp','watch'],flash:1,montre:'Reprise',screen:['ALERTE','Reprise...'],changed:['Message retrouvé'],pill:['relit la flash','esp']}),
+  (function(){var s=SEND('CHUTE');s.title='Renvoi';s.text="La montre renvoie le message avec le même identifiant. Si le serveur l'avait déjà reçu, il ignore le doublon.";s.changed=['Message renvoyé'];return s})(),
+  DB('CHUTE'),ACKS]},
+{id:'fin',grp:"Après l'alerte",kind:"Après l'alerte",title:'Prise en charge et fin',lede:"L'ambulancier prend l'alerte en charge, le patient est prévenu, puis l'alerte se termine.",prop:true,
+ learn:[["Le retour des applications vers le serveur",1],["Rassurer le patient sur sa montre",3],["Fermer l'alerte et revenir en veille",4]],
+ steps:[S({title:'Notification reçue',text:"Le responsable, le proche et l'ambulancier ont la notification avec la position du patient.",nodes:['apps'],montre:'Alerte reçue',screen:['Alerte','recue'],tag:'APPLI',serveur:'notifié',changed:['Alerte visible sur les téléphones'],pill:['notification','apps']}),
+  S({title:'« Je prends en charge »',text:"L'ambulancier appuie sur ce bouton dans son application. L'application prévient le serveur.",nodes:['apps','server'],edges:{eapp2:'pos'},anim:[{p:'eapp2',c:'pos'}],montre:'Alerte reçue',screen:['Alerte','recue'],tag:'APPLI',serveur:'pris en charge',changed:['Ambulancier désigné'],pill:['pris en charge','server']}),
+  S({title:'Statut en base',text:"Le serveur enregistre qui a pris l'alerte et à quelle heure. Les autres applications voient qu'un ambulancier arrive.",nodes:['server','db'],edges:{edb:'pos'},anim:[{p:'edb',c:'pos'}],montre:'Alerte reçue',screen:['Alerte','recue'],tag:'SERVEUR',serveur:'pris en charge',changed:['Statut : en route'],pill:['UPDATE statut','db']}),
+  S({title:'Le patient est rassuré',text:"Le serveur publie le statut vers la montre. L'écran affiche « Secours en route ».",nodes:['server','broker','modem','watch'],edges:{r2:'pos',r1:'pos'},anim:[{p:'r2',c:'pos'},{p:'r1',c:'pos'}],montre:'Secours en route',screen:['Secours','en route'],tag:'SERVEUR',msg:STAT,serveur:'pris en charge',changed:['Écran : « Secours en route »'],pill:['EN_ROUTE','modem']}),
+  S({title:'Fin de l’alerte',text:"Quand le patient est pris en charge, l'ambulancier clôture l'alerte (ou le patient appuie sur Annuler). La montre arrête la position, éteint le GPS et le modem, et revient en veille.",nodes:['watch','esp','server'],montre:'Veille',screen:['Veille','OK'],serveur:'alerte close',changed:['GPS et modem éteints','Retour en veille'],pill:['close','esp']})]}
+];
+
+var st={s:0,i:0,playing:false,seen:{}},token=0,timer=null;
+var pk=$('pk');
+var NODEPOS={esp:[295,20],oled:[295,114],bat:[295,208],modem:[295,302],broker:[505,290],server:[705,290],db:[910,40],fcm:[910,290],apps:[910,425],sms:[505,432]};
+function move(a,my){return new Promise(function(res){
+  if(REDUCE){res();return}
+  var p=$(a.p),L=p.getTotalLength(),to=(a.to==null?1:a.to)*L;
+  pk.setAttribute('class','pk '+a.c);pk.style.opacity=1;
+  var dur=Math.max(550,Math.min(1200,L*4)),t0=performance.now();
+  function f(t){if(my!==token){res();return}
+    var k=Math.min(1,(t-t0)/dur),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+    var pos=a.back?to*(1-Math.abs(2*k-1)):to*e,pt=p.getPointAtLength(pos);
+    pk.setAttribute('transform','translate('+pt.x+' '+pt.y+')');
+    if(k<1)requestAnimationFrame(f);else res()}
+  requestAnimationFrame(f)})}
+async function run(s){var my=++token;pk.style.opacity=0;
+  for(var n=0;n<s.anim.length;n++){await move(s.anim[n],my);if(my!==token)return}
+  pk.style.opacity=0;
+  if(s.loop&&!REDUCE){while(my===token){await move({p:'e1',c:'pos'},my);if(my!==token)break;await move({p:'e2',c:'pos'},my);pk.style.opacity=0;await sleep(1200)}}}
+
+function pill(p){var g=$('pill');if(!p){g.style.display='none';return}
+  g.style.display='';var t=$('pillt'),r=$('pillr');t.textContent=p[0];
+  var w=Math.max(60,p[0].length*7.2+20),xy=NODEPOS[p[1]]||[95,96];
+  var x=xy[0]-w/2,y=xy[1]-30,COL={esp:20,oled:114,bat:208};
+  if(COL[p[1]]!=null){x=382;y=COL[p[1]]+30}else if(p[1]==='modem'){x=382;y=392}
+  r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('width',w);t.setAttribute('x',x+w/2);t.setAttribute('y',y+16);t.setAttribute('text-anchor','middle')}
+function setMet(id,v,hot){var e=$(id);e.querySelector('b').textContent=v;e.classList.toggle('hot',!!hot)}
+
+function render(){
+  var sc=SC[st.s],s=sc.steps[st.i],N=sc.steps.length;
+  if(st.i===N-1){st.seen[sc.id]=1}
+  document.querySelectorAll('#svg .node').forEach(function(n){n.classList.toggle('on',s.nodes.indexOf(n.getAttribute('data-n'))>-1)});
+  EDGES.forEach(function(id){var el=$(id),c=s.edges[id];el.setAttribute('class','edge'+(c?' '+c:''));el.setAttribute('marker-end','url(#ah'+(c?'-'+c:'')+')')});
+  $('cut').classList.toggle('show',!!s.cut);
+  $('w1').textContent=s.screen[0];$('w2').textContent=s.screen[1];
+  $('bSOS').setAttribute('class','wbtn sos'+(s.press==='SOS'?' press':''));$('bANN').setAttribute('class','wbtn ann'+(s.press==='ANN'?' press':''));
+  $('fs0').setAttribute('class','slot'+(s.flash?' full':''));
+  pill(s.pill);
+  setMet('m-montre',s.montre,s.montre!=='Veille');setMet('m-reseau',s.reseau,s.reseau!=='4G connectée');
+  setMet('m-flash',s.flash?'1 message':'vide',!!s.flash);setMet('m-serveur',s.serveur,false);setMet('m-delai',s.delai,s.delai!=='—');
+  var m=$('msg');
+  if(s.msg){m.className='msg';m.innerHTML='<small>Message (exemple) · </small><b></b><br><span></span>';m.querySelector('b').textContent=s.msg.topic;m.querySelector('span').textContent=s.msg.body}
+  else{m.className='msg empty';m.textContent=s.flash?'Aucun message sur le réseau : il attend en flash.':'Aucun message sur le réseau à cette étape.'}
+  $('bc').textContent=String(st.s+1).padStart(2,'0')+'. '+sc.grp+'  /  Scénario '+(st.s+1)+' sur '+SC.length;
+  $('sct').textContent=sc.title;$('lede').textContent=sc.lede;
+  $('chips').innerHTML='';[[sc.kind,'y'],[N+' étapes','p']].concat(sc.prop?[['Proposition','g']]:[]).forEach(function(c){var e=document.createElement('span');e.className='chip '+c[1];e.textContent=c[0];$('chips').appendChild(e)});
+  $('cnt').textContent='ÉTAPE '+(st.i+1)+' / '+N;var tg=$('tag');tg.textContent=s.tag;tg.className='tag '+s.tag;
+  $('tt').textContent=s.title;$('tx').textContent=s.text;
+  var nt=$('nt');nt.hidden=!s.note;nt.textContent=s.note||'';
+  var ul=$('chg');ul.innerHTML='';s.changed.forEach(function(c){var li=document.createElement('li');li.textContent=c;ul.appendChild(li)});
+  $('prev').disabled=st.i===0;
+  var nx=$('next');if(st.i<N-1){nx.textContent='Suivant : '+sc.steps[st.i+1].title+' →';nx.disabled=false}
+  else if(st.s<SC.length-1){nx.textContent='Scénario suivant →';nx.disabled=false}else{nx.textContent='Fin';nx.disabled=true}
+  var L=$('learn');L.innerHTML='';sc.learn.forEach(function(l){var li=document.createElement('li');var ok=st.i>=l[1];li.className=ok?'ok':'';li.innerHTML='<span class="bx2">'+(ok?'✓':'')+'</span><span></span>';li.lastChild.textContent=l[0];L.appendChild(li)});
+  var tr=$('track');tr.innerHTML='';sc.steps.forEach(function(x,k){var b=document.createElement('button');b.type='button';b.className='st'+(k<st.i?' done':'')+(k===st.i?' cur':'');
+    b.setAttribute('aria-current',k===st.i?'step':'false');b.innerHTML='<span class="c">'+(k+1)+'</span><span></span>';b.lastChild.textContent=x.title;b.onclick=function(){go(k)};tr.appendChild(b)});
+  $('tlc').textContent='Étape '+(st.i+1)+' sur '+N;
+  document.querySelectorAll('.sc').forEach(function(b,k){b.setAttribute('aria-current',k===st.s?'true':'false');b.classList.toggle('seen',!!st.seen[SC[k].id])});
+  var nv=Object.keys(st.seen).length;$('vu').textContent=nv+' / '+SC.length+' scénarios vus';$('nsc').textContent=nv+' / '+SC.length;
+  $('play').textContent=st.playing?'Pause':'Lecture';
+  run(s);
+}
+function schedule(){clearTimeout(timer);if(!st.playing)return;
+  timer=setTimeout(function(){var N=SC[st.s].steps.length;if(st.i<N-1){st.i++;render();schedule()}else{st.playing=false;render()}},4800)}
+function go(i){var N=SC[st.s].steps.length;st.i=Math.max(0,Math.min(N-1,i));render();schedule()}
+function pick(k){st.s=k;st.i=0;render();schedule()}
+var list=$('list'),lastG='';
+SC.forEach(function(sc,k){if(sc.grp!==lastG){var g=document.createElement('div');g.className='grp';g.textContent=sc.grp;list.appendChild(g);lastG=sc.grp}
+  var b=document.createElement('button');b.type='button';b.className='sc';b.innerHTML='<span class="n">'+String(k+1).padStart(2,'0')+'</span><span></span><span class="ck">✓</span>';b.children[1].textContent=sc.title;b.onclick=function(){pick(k)};list.appendChild(b)});
+$('prev').onclick=function(){go(st.i-1)};
+$('next').onclick=function(){var N=SC[st.s].steps.length;if(st.i<N-1)go(st.i+1);else if(st.s<SC.length-1)pick(st.s+1)};
+$('play').onclick=function(){st.playing=!st.playing;if(st.playing&&st.i===SC[st.s].steps.length-1)st.i=0;render();schedule()};
+$('replay').onclick=function(){st.i=0;st.playing=true;render();schedule()};
+$('theme').onclick=function(){var r=document.documentElement,d=r.getAttribute('data-theme');
+  var dark=d?d==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.setAttribute('data-theme',dark?'light':'dark')};
+document.addEventListener('keydown',function(e){if(e.altKey||e.ctrlKey||e.metaKey)return;var tg=e.target.tagName;
+  if(e.key==='ArrowRight')$('next').click();else if(e.key==='ArrowLeft')go(st.i-1);
+  else if(e.key==='r'||e.key==='R')$('replay').click();
+  else if(e.key===' '&&tg!=='BUTTON'){e.preventDefault();$('play').click()}});
+try{window.claude&&window.claude.hot&&window.claude.hot.snapshot&&window.claude.hot.snapshot(function(){return{s:st.s,i:st.i,seen:st.seen}})}catch(e){}
+function start(d){if(d&&d.s!=null){st.s=d.s;st.i=d.i||0;st.seen=d.seen||{}}render()}
+if(window.claude&&window.claude.hot&&window.claude.hot.ready)window.claude.hot.ready(start);else start({});
+})();
+</script>
+</body>
+</html>
